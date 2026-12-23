@@ -39,6 +39,7 @@ button.big{width:100%;margin-top:12px}button.green{background:#2f7d4f}button:dis
 .file button{min-height:44px;padding:6px 12px}
 img{max-width:100%;max-height:300px;border-radius:8px;display:block;margin:10px auto}
 dl{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:4px 10px;margin:8px 0;font-size:15px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+a.go{display:block;text-align:center;text-decoration:none;font-weight:600;padding:12px 16px;border-radius:8px;background:#2f7d4f;color:#fff}a.go.sec{background:var(--card);color:var(--link);border:1px solid currentColor}
 button.main{display:block;width:100%;font-size:19px;padding:20px 16px;margin-bottom:12px;text-align:left}button.main span{display:block;font-size:15px;font-weight:400}
 [hidden]{display:none!important}
 </style>
@@ -53,7 +54,7 @@ const API='https://script.google.com/macros/s/AKfycbySzB0b8Q5dp2IllSGpFJ1j4fBbq6
 const $=i=>document.getElementById(i), app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
-const READS=['teamLogin','teamLists','teamMine','teamPhone'];
+const READS=['teamLogin','teamLists','teamMine','teamPhone','teamOld'];
 async function call(fn,...args){
  const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
@@ -97,8 +98,9 @@ function login(){
 function home(){
  app.innerHTML=`${showNote()}<button class="main" id="b1">Fill new form<span>नया फॉर्म भरें</span></button>
  <button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>
+ <button class="main" id="b4">Old Google Form guests<span>पुराने गूगल फॉर्म के अतिथि</span></button>
  <button class="sec big" id="b3">My recent uploads</button>`;
- on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));
+ on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));
 }
 function cats(){load(()=>call('teamLists'),r=>{L=r;
  app.innerHTML=`<h2>Update existing form</h2><p>What have you received from the guest?</p>${Object.keys(CATS).map(c=>`<button class="main" data-c="${c}">${CATS[c].t}<span>${CATS[c].h} · ${L[c].length} pending</span></button>`).join('')}${back()}`;
@@ -182,11 +184,42 @@ function newForm(){
   try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:n,phone:p}))}catch(x){}
   location.href='../register/?team=1'};
 }
+// Guests of the old Google Form who are not on the new form yet.
+let O=[],asked='';
+function olds(){const n=showNote();load(()=>call('teamOld'),r=>{O=r.sort((a,b)=>!!a.sent-!!b.sent);
+ const left=O.filter(o=>!o.sent).length;
+ app.innerHTML=`${n}<h2>Old Google Form guests</h2><p>${O.length} not on the new form yet, ${left} still to be messaged.</p>
+ <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
+ const show=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/\s/g,''),hit=O.filter(o=>!q||o.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&o.phone.includes(d)));
+  $('li').innerHTML=hit.map(o=>`<button class="item" data-o="${esc(o.key)}"><b>${esc(o.name)}</b><br><span class="soft">${esc(o.phone||'no mobile number')} · ${esc(o.city)}</span><br><span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></button>`).join('')||`<div class="note ${O.length?'warn':'ok'}">${O.length?'No guest matches. They may already be on the new form.':'All old guests are on the new form.'}</div>`;
+  app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{asked='';go('old','',b.dataset.o)})};
+ $('q').oninput=show;show();on('back',()=>go('home'))})}
+// Loads again when a guest is opened, so that a message sent by someone else a minute ago shows.
+function old(){const k=V.form,n=showNote();load(()=>call('teamOld'),r=>{O=r;const o=O.find(x=>x.key===k);
+ if(!o){note='This guest is already on the new form.';return go('olds')}
+ const old=[['City',o.city],['Age, gender',[o.age,o.gender].filter(Boolean).join(', ')],['Room asked',[o.t1&&'Khatu Bagh: '+o.t1,o.t2&&'Jangid Bhavan: '+o.t2].filter(Boolean).join(' / ')],['Room note',o.room],['Coming with',o.who]].filter(x=>x[1]);
+ const paint=()=>{
+  app.innerHTML=`${n}<div class="card"><h2>${esc(o.name)}</h2><p>${o.phone?`<a href="tel:+91${esc(o.phone)}">${esc(o.phone)}</a>`:'No mobile number'}</p>
+  <dl>${old.map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>${o.n>1?`<p class="soft">Filled the old form ${o.n} times. These are the latest details.</p>`:''}
+  <span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></div><div id="mm"></div>
+  ${asked===o.key?`<div class="card"><h2>Did you send the message?</h2><p>Tap Yes only after you pressed send in WhatsApp.</p><button class="green big" id="yes">Yes, sent</button><button class="sec big" id="notyet">No, not sent</button></div>`
+  :`<div class="card">${o.phone?`<a class="go ${o.sent?'sec':''}" id="wa" target="_blank" rel="noopener" href="https://wa.me/91${esc(o.phone)}?text=${encodeURIComponent(o.text)}">${o.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">Opens the ready message, with a link to the form with name and phone filled in. It goes from your own WhatsApp.</p>`:''}
+   <button class="big" id="fill">Fill form for guest</button><p class="soft">Opens the new form with this guest's name and numbers filled in.</p></div>
+  <div class="card"><h3>Already filled with another number?</h3><label for="fn">New Form No</label><div class="row"><input id="fn" autocomplete="off" placeholder="KDY-0000"><button class="sec" id="fb">Check</button></div><div id="fm"></div></div>
+  ${o.sent?'<button class="sec big" id="undo">Message was not sent</button>':''}`}${back('Back to list')}`;
+  const mark=async(b,s)=>{const done=busy(b,'Saving…');try{const r=await call('teamOldSent',o.key,s);asked='';if(s){note=`Marked as messaged: ${o.name}.`;go('olds')}else{o.sent=r.sent;paint()}}catch(x){done();err('mm',x.message)}};
+  on('wa',()=>setTimeout(()=>{asked=o.key;paint()},300));on('yes',()=>mark($('yes'),true));on('notyet',()=>{asked='';paint()});on('undo',()=>mark($('undo'),false));
+  on('fill',()=>{try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:o.name,phone:o.phone,emPhone:o.em,old:o.key,info:old.map(x=>x[0]+': '+x[1]).join(' · ')}))}catch(x){}location.href='../register/?team=1'});
+  on('fb',async()=>{const done=busy($('fb'),'…');try{const f=await call('teamOldLink',o.key,$('fn').value.trim(),false);done();
+    $('fm').innerHTML=`<div class="note warn">${esc(f.id)} is <b>${esc(f.name)}</b>. Is it the same guest?</div><button class="green big" id="fy">Yes, same guest</button>`;
+    on('fy',async()=>{const d2=busy($('fy'),'Saving…');try{await call('teamOldLink',o.key,f.id,true);note=`${o.name} is noted as ${f.id}.`;go('olds')}catch(x){d2();err('fm',x.message)}})}catch(x){done();err('fm',x.message)}});
+  on('back',()=>go('olds'))};
+ paint()})}
 function draw(){
  turn++;
  $('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
  on('out',()=>{signOut();go('home')});
- if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm})[V.scr]();
+ if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old})[V.scr]();
 }
 draw();
 }

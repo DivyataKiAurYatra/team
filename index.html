@@ -183,15 +183,24 @@ function recent(){const note0=note,n=showNote();show(()=>{const m=D.mine;
  on('back',()=>go('home'))},{wait:!note0})}
 function newForm(){
  app.innerHTML=`<form class="card" id="nw"><h2>Fill new form</h2><p>Filled by: <b>${esc(T.name)}</b></p>
- <label for="gn">Guest's name</label><input id="gn" autocomplete="off"><label for="gp">Guest's own WhatsApp number (not yours)</label><input id="gp" type="tel" inputmode="numeric" autocomplete="off" placeholder="10 digits">
+ <label for="gp">Guest's own WhatsApp number (not yours)</label><input id="gp" type="tel" inputmode="numeric" autocomplete="off" placeholder="10 digits"><div id="nm"></div><label for="gn">Guest's name</label><input id="gn" autocomplete="off">
  <p class="soft">The registration form opens next. Please read the declaration at its end to the guest before you tick it.</p>
- <div id="nm"></div><button class="big" id="nb">Continue</button></form>${back()}`;
- on('back',()=>go('home'));let okFor='';
- $('gp').oninput=()=>{err('nm','');$('nb').textContent='Continue'};
- $('nw').onsubmit=async e=>{e.preventDefault();const n=$('gn').value.trim(),p=$('gp').value.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');
-  if(!n)return err('nm',"Please enter the guest's name.");if(p.length!==10)return err('nm','WhatsApp number must be 10 digits.');
-  if(okFor!==p){const done=busy($('nb'),'Checking…');let r;try{r=await call('teamPhone',p)}catch(x){done();return err('nm',x.message)}done();
-   if(r.own||r.forms.length){okFor=p;err('nm',r.own?"This is your own number. The guest's messages would come to you.":`This number is already on ${r.forms.join(', ')}. Please check that the guest does not have a form already.`);$('nb').textContent='Continue anyway';return}}
+ <div id="nx"></div><button class="big" id="nb">Continue</button></form>${back()}`;
+ on('back',()=>go('home'));let okFor='',warned=0,asking=null;const at=V;
+ const num=()=>$('gp').value.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');
+ const warn=(p,r)=>{okFor=p;warned=Date.now();err('nm',r.own?"This is your own number. The guest's messages would come to you.":`This number is already on ${r.forms.join(', ')}. Please check that the guest does not have a form already.`);$('nb').textContent='Continue anyway'};
+ // Own number and pending forms are known here already; all other forms are asked from the sheet as soon as the number is complete, while the name is typed.
+ const check=p=>{if(asking?.p===p)return asking.r;
+  const f=D?Object.values(D.lists).flat().filter(x=>x.phone===p).map(x=>x.id):[];
+  const r=p===T.token.split('.')[0]?Promise.resolve({own:true}):f.length?Promise.resolve({forms:[...new Set(f)]}):call('teamPhone',p);
+  asking={p,r};r.catch(()=>{if(asking?.r===r)asking=null});return r};
+ $('gp').oninput=()=>{err('nm','');err('nx','');$('nb').textContent='Continue';okFor='';const p=num();
+  if(p.length===10)check(p).then(r=>{if(at===V&&T&&num()===p&&okFor!==p&&(r.own||r.forms.length))warn(p,r)}).catch(()=>{})};
+ $('nw').onsubmit=async e=>{e.preventDefault();err('nx','');const n=$('gn').value.trim(),p=num();
+  if(p.length!==10)return err('nm','WhatsApp number must be 10 digits.');if(!n)return err('nx',"Please enter the guest's name.");
+  if(okFor===p&&Date.now()-warned<1000)return;   // the warning came up under the finger: it must be read first
+  if(okFor!==p){const done=busy($('nb'),'Checking…');let r;try{r=await check(p)}catch(x){done();if(at===V&&T)err('nx',x.message);return}
+   if(at!==V||!T)return;done();if(r.own||r.forms.length)return warn(p,r)}
   try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:n,phone:p}))}catch(x){}
   location.href='../register/?team=1'};
 }

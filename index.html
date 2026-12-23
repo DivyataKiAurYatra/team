@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Team upload desk · Divyata ki Aur Yatra</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f1ec,#1b1512);--card:light-dark(#fff,#2a211c);--ink:light-dark(#222,#f3ebe4);--soft:light-dark(#625a54,#bfb1a6);--line:light-dark(#cdbfb3,#57483e);--brand:#b4531c;--link:light-dark(#a04614,#ffab7a);
+--okb:light-dark(#e6f4ea,#1d3526);--ok:light-dark(#1e5631,#a9e0ba);--bad:light-dark(#8a1f11,#ffb4a6);--badb:light-dark(#fdecea,#47221c);--wb:light-dark(#fff4e0,#42321a);--w:light-dark(#7a4b00,#ffd48a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",Arial,sans-serif}
+header{background:var(--brand);color:#fff;padding:14px 16px}
+.in,main{max-width:600px;margin:0 auto}
+header h1{font-size:22px;margin:0;line-height:1.2}header p{margin:2px 0 0;font-size:14px}
+header button{background:none;border:0;color:#fff;text-decoration:underline;min-height:44px;padding:0 6px;font:inherit}
+main{padding:14px 16px 40px}
+.trial{background:var(--wb);color:var(--w);font-size:14px;padding:8px 16px;text-align:center}
+nav{display:flex;gap:8px;margin-bottom:14px}
+nav button{flex:1;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.card{background:var(--card);border-radius:10px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px #0002}
+h2{font-size:19px;margin:0 0 8px;line-height:1.3}h3{font-size:17px;margin:0 0 4px}
+p{margin:6px 0}.soft{color:var(--soft);font-size:14px}
+label{display:block;font-size:15px;margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:46px}
+input[type=checkbox]{width:22px;min-height:22px;flex:none;margin:0}
+label.tick{display:flex;gap:10px;align-items:flex-start}
+button{font:inherit;font-weight:600;min-height:46px;padding:10px 16px;border-radius:8px;border:0;background:var(--brand);color:#fff;cursor:pointer}
+button.sec{background:var(--card);color:var(--link);border:1px solid currentColor}
+button.big{width:100%;margin-top:12px}button.green{background:#2f7d4f}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
+.row{display:flex;gap:8px}.row>input{flex:1}
+.note{padding:10px 12px;border-radius:8px;margin:10px 0}.ok{background:var(--okb);color:var(--ok)}.err{background:var(--badb);color:var(--bad)}.warn{background:var(--wb);color:var(--w)}
+.pill{display:inline-block;font-size:14px;padding:2px 9px;border-radius:10px;margin:4px 4px 0 0}
+.item{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:400;margin-bottom:8px}
+.file{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0;font-size:15px}.file div{flex:1}
+.file button{min-height:44px;padding:6px 12px}
+img{max-width:100%;max-height:300px;border-radius:8px;display:block;margin:10px auto}
+dl{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:4px 10px;margin:8px 0;font-size:15px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+button.main{display:block;width:100%;font-size:19px;padding:20px 16px;margin-bottom:12px;text-align:left}button.main span{display:block;font-size:15px;font-weight:400}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>Team upload desk</h1><p id="who">Divyata ki Aur Yatra</p></div></header>
+<main><div id="app"></div></main>
+<script>
+{
+// Same script as the registration form and the key desk; every call carries the signed-in person's token.
+const API='https://script.google.com/macros/s/AKfycbySzB0b8Q5dp2IllSGpFJ1j4fBbq6uEvWqszw7YmOMp3525XnEtVcjMM7vBmHbMtKpq/exec';
+const $=i=>document.getElementById(i), app=$('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
+const READS=['teamLogin','teamLists','teamMine','teamPhone'];
+async function call(fn,...args){
+ const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
+ let j;
+ try{j=await send().catch(e=>{if(!READS.includes(fn))throw e;return new Promise(r=>setTimeout(r,900)).then(send)})}
+ catch(e){throw new Error(READS.includes(fn)?'No internet connection. Please try again.':'The connection was lost. Please check "My recent uploads" before trying again.')}
+ if(j&&j.ok)return j.result;
+ const m=String(j?.error||'Something went wrong. Please try again.').replace(/^(Exception|Error):\s*/,'');
+ if(/sign in again|page is closed/.test(m)&&fn!=='teamLogin'){signOut();note=m;bad=true;go('home')}
+ throw new Error(m);
+}
+let T=null;                 // {token, exp, name, title}: this phone stays signed in for 12 hours
+try{T=JSON.parse(localStorage.getItem('teamT')||'null');if(!(T?.exp>Date.now()))T=null}catch(e){}
+const signOut=()=>{T=null;L=null;try{localStorage.removeItem('teamT')}catch(e){}};
+let L=null, V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
+const CATS={
+ pay:{t:'Upload payment screenshot',h:'भुगतान स्क्रीनशॉट',why:f=>f.rec?`Balance ${rs(f.due-f.rec)} of ${rs(f.due)}`:`${rs(f.due)} · ${f.wa?'guest said they will send it on WhatsApp':'no screenshot yet'}`},
+ id:{t:'Upload photo ID',h:'पहचान पत्र',why:f=>`${f.people.length} ${f.people.length>1?'people':'person'} · no ID yet`},
+ mail:{t:'Add mail ID',h:'ईमेल',why:()=>'No mail ID yet'}};
+const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
+const go=(scr,cat='',form='')=>{if(pend)URL.revokeObjectURL(pend.url);V={scr,cat,form};pend=null;draw();scrollTo(0,0)};
+const back=(t='Back')=>`<button type="button" class="sec big" id="back">${t}</button>`;
+const showNote=()=>{const n=note,c=bad?'err':'ok';note='';bad=false;return n?`<div class="note ${c}" role="status">${esc(n)}</div>`:''};
+const err=(id,t)=>{const e=$(id);if(e)e.innerHTML=t?`<div class="note err" role="alert">${esc(t)}</div>`:''};
+const busy=(b,t)=>{const old=b.textContent;app.querySelectorAll('button').forEach(x=>x.disabled=true);b.textContent=t;return()=>{app.querySelectorAll('button').forEach(x=>x.disabled=false);b.textContent=old}};
+// Loads something, then paints it, unless the person has moved to another screen meanwhile.
+async function load(fn,paint){
+ const my=++turn;app.innerHTML='<div class="card" role="status">Loading…</div>';
+ try{const r=await fn();if(my===turn)paint(r)}
+ catch(e){if(my!==turn)return;app.innerHTML=`<div class="note err" role="alert">${esc(e.message)}</div><button class="big" id="again">Try again</button>${back()}`;on('again',draw);on('back',()=>go('home'))}
+}
+
+function login(){
+ app.innerHTML=`${showNote()}<form class="card" id="lf"><h2>Sign in · लॉग इन</h2>
+ <label for="lu">Your mobile number</label><input id="lu" type="tel" inputmode="numeric" autocomplete="username" maxlength="14">
+ <label for="lp">Your own PIN</label><input id="lp" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6">
+ <div id="lm"></div><button class="big" id="lb">Sign in</button><p class="soft">For team members only. Please do not share your PIN.</p></form>`;
+ $('lf').onsubmit=async e=>{e.preventDefault();err('lm','');const done=busy($('lb'),'Signing in…');
+  try{T=await call('teamLogin',$('lu').value,$('lp').value.trim());try{localStorage.setItem('teamT',JSON.stringify(T))}catch(x){}go('home')}
+  catch(x){done();err('lm',x.message);$('lp').value=''}};
+}
+function home(){
+ app.innerHTML=`${showNote()}<button class="main" id="b1">Fill new form<span>नया फॉर्म भरें</span></button>
+ <button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>
+ <button class="sec big" id="b3">My recent uploads</button>`;
+ on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));
+}
+function cats(){load(()=>call('teamLists'),r=>{L=r;
+ app.innerHTML=`<h2>Update existing form</h2><p>What have you received from the guest?</p>${Object.keys(CATS).map(c=>`<button class="main" data-c="${c}">${CATS[c].t}<span>${CATS[c].h} · ${L[c].length} pending</span></button>`).join('')}${back()}`;
+ app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('list',b.dataset.c));on('back',()=>go('home'))})}
+function list(){
+ const c=V.cat,n=showNote();
+ const paint=()=>{const all=L[c];
+  app.innerHTML=`${n}<h2>${CATS[c].t}</h2><p>${all.length} pending. Finished forms are not shown.</p>
+  <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
+  const show=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');
+   const hit=all.filter(f=>!q||f.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&(f.id.slice(4).includes(d)||f.phone.includes(d)))),top=hit.slice(0,50);
+   $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span></button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
+   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go('one',c,b.dataset.f))};
+  $('q').oninput=show;show();on('back',()=>go('cats'))};
+ load(()=>call('teamLists'),r=>{L=r;paint()});
+}
+const saved=t=>{note=t;go('list',V.cat)};
+function one(){
+ const c=V.cat,f=L?.[c].find(x=>x.id===V.form);if(!f)return go('list',c);
+ const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a><br><span class="soft">${esc(CATS[c].why(f))}</span></p></div>`;
+ if(c==='mail'){
+  app.innerHTML=head+`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
+  <label for="em2">Type it once more</label><input id="em2" type="email" autocomplete="off">
+  <p class="soft">After saving, the guest gets one email: ${esc(f.mail)}. Later emails go to them as usual.</p><div id="mm"></div>
+  <button class="green big" id="ms">Save mail ID</button><button type="button" class="sec big" id="no">Guest has no mail ID</button></form>`+back('Back to list');
+  $('mf').onsubmit=async e=>{e.preventDefault();const a=$('em').value.trim().toLowerCase();
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))return err('mm','Please check the mail ID.');
+   if(a!==$('em2').value.trim().toLowerCase())return err('mm','The two mail IDs are not the same.');
+   const done=busy($('ms'),'Saving…');
+   try{const r=await call('teamMail',f.id,a,false);if(r.failed)bad=true;saved(r.failed?`Mail ID saved for ${f.id}, but the email could not be sent. Please tell Jai.`:`Mail ID saved for ${f.id}. The guest was emailed ${r.sent}.`)}catch(x){done();err('mm',x.message)}};
+  on('no',async()=>{const b=$('no');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: guest has no mail ID';return}
+   const done=busy(b,'Saving…');try{await call('teamMail',f.id,'',true);saved(`${f.id} is marked as no mail ID. This guest gets WhatsApp messages only.`)}catch(x){done();err('mm',x.message)}});
+ }else{
+  app.innerHTML=head+`<div class="card"><h2>${CATS[c].t}</h2><div id="mm"></div>${pend?
+   (pend.img?`<img src="${pend.url}" alt="Chosen file">`:`<p><b>${esc(pend.name)}</b></p>`)+
+   (c==='id'?`<label for="pp">Whose ID is this?</label><select id="pp">${f.people.length>1?'<option value="">Choose…</option>':''}${f.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.age?', '+esc(p.age):''}</option>`).join('')}</select>`:'')+
+   `<div class="note warn">This will be saved to <b>${esc(f.id)}, ${esc(f.name)}</b>. Is it the right guest?</div><button class="green big" id="save" style="margin-top:0">Yes, save</button><button class="sec big" id="cancel">Choose another photo</button>`
+   :`<p>${c==='id'?'One ID per booking is enough.':'The amount and UTR are read from the screenshot.'}</p><button class="big" id="choose">Choose the photo from WhatsApp</button>`}
+   <input type="file" id="pick" accept="image/*,application/pdf" hidden></div>`+back('Back to list');
+  const open=()=>{$('pick').value='';$('pick').click()};on('choose',open);on('cancel',open);
+  $('pick').onchange=async e=>{const x=e.target.files[0];if(!x)return;const at=V;
+   try{const p=await prepare(x,c);if(at!==V)return;if(pend)URL.revokeObjectURL(pend.url);pend=p;draw();$('save').scrollIntoView({block:'center'})}catch(y){err('mm',y.message)}};
+  on('save',async()=>{const who=c==='id'?$('pp').value:'';if(c==='id'&&!who)return err('mm','Please choose whose ID this is.');
+   const done=busy($('save'),'Saving…');
+   try{if(c==='id'){await call('teamId',f.id,who,pend.file,pend.thumb);saved(`Photo ID saved for ${f.id}.`)}
+    else{const r=await call('teamPay',f.id,pend.file);saved(`Payment screenshot saved for ${f.id}. `+(r.twin?`The same UTR is already on ${r.twin}, so please check that this is the right screenshot.`:'The payment will now be checked in the bank.'));}}
+   catch(x){done();err('mm',x.message)}});
+ }
+ on('back',()=>go('list',c));
+}
+const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('This file could not be read. Please try another.'));r.readAsDataURL(blob)});
+async function prepare(x,c){
+ const type=x.type||(/\.pdf$/i.test(x.name)?'application/pdf':/\.hei[cf]$/i.test(x.name)?'image/heic':'');
+ if(!/^(image\/|application\/pdf)/.test(type))throw new Error('Please choose a photo or a PDF.');
+ const url=URL.createObjectURL(x),o={url,name:x.name,img:false,thumb:''};
+ const im=/^image/.test(type)?await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=url}):null;
+ if(im){const size=(m,q)=>{const k=Math.min(1,m/Math.max(im.width,im.height)),v=document.createElement('canvas');v.width=Math.round(im.width*k);v.height=Math.round(im.height*k);v.getContext('2d').drawImage(im,0,0,v.width,v.height);return v.toDataURL('image/jpeg',q).split(',')[1]};
+  o.img=true;o.file={name:'photo.jpg',type:'image/jpeg',data:size(c==='pay'?2000:1600,.85)};if(c==='id')o.thumb=size(520,.6);return o}
+ if(!/pdf|jpe?g|png|webp|hei[cf]/.test(type))throw new Error('This photo type cannot be used. Please send a screenshot of it.');
+ if(x.size>6*1048576)throw new Error('This file is too large (max 6 MB).');
+ o.file={name:x.name,type,data:await b64(x)};return o;
+}
+function recent(){const n=showNote();load(()=>call('teamMine'),m=>{
+ app.innerHTML=`${n}<h2>My recent uploads</h2><p>Only what you added. If something is wrong, remove it and the form goes back to the pending list.</p><div id="mm"></div>
+ ${m.length?`<div class="card">${m.map(d=>`<div class="file"><div><b>${esc(d.form)} · ${esc(d.name)}</b><br>${esc(d.what)}: ${esc(d.detail)}<br><span class="soft">${esc(d.at)}</span></div>${d.canRemove?`<button class="sec" data-d="${esc(d.id)}">Remove</button>`:''}</div>`).join('')}</div><p class="soft">A payment screenshot can be removed only until it is ticked as received in bank. An email that has already gone cannot be called back.</p>`:'<div class="note warn">Nothing yet.</div>'}${back()}`;
+ app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
+  if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}
+  const done=busy(b,'Removing…');try{await call('teamUndo',b.dataset.d);note='Removed. The form is pending again.';go('mine')}catch(x){done();err('mm',x.message);scrollTo(0,0)}});
+ on('back',()=>go('home'))})}
+function newForm(){
+ app.innerHTML=`<form class="card" id="nw"><h2>Fill new form</h2><p>Filled by: <b>${esc(T.name)}</b></p>
+ <label for="gn">Guest's name</label><input id="gn" autocomplete="off"><label for="gp">Guest's own WhatsApp number (not yours)</label><input id="gp" type="tel" inputmode="numeric" autocomplete="off" placeholder="10 digits">
+ <p class="soft">The registration form opens next. Please read the declaration at its end to the guest before you tick it.</p>
+ <div id="nm"></div><button class="big" id="nb">Continue</button></form>${back()}`;
+ on('back',()=>go('home'));let okFor='';
+ $('gp').oninput=()=>{err('nm','');$('nb').textContent='Continue'};
+ $('nw').onsubmit=async e=>{e.preventDefault();const n=$('gn').value.trim(),p=$('gp').value.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,'');
+  if(!n)return err('nm',"Please enter the guest's name.");if(p.length!==10)return err('nm','WhatsApp number must be 10 digits.');
+  if(okFor!==p){const done=busy($('nb'),'Checking…');let r;try{r=await call('teamPhone',p)}catch(x){done();return err('nm',x.message)}done();
+   if(r.own||r.forms.length){okFor=p;err('nm',r.own?"This is your own number. The guest's messages would come to you.":`This number is already on ${r.forms.join(', ')}. Please check that the guest does not have a form already.`);$('nb').textContent='Continue anyway';return}}
+  try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:n,phone:p}))}catch(x){}
+  location.href='../register/?team=1'};
+}
+function draw(){
+ turn++;
+ $('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
+ on('out',()=>{signOut();go('home')});
+ if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm})[V.scr]();
+}
+draw();
+}
+</script>
+</body>
+</html>

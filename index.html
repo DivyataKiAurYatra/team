@@ -46,7 +46,7 @@ button.main{display:block;width:100%;font-size:19px;padding:20px 16px;margin-bot
 </head>
 <body>
 <header><div class="in"><h1>Team upload desk</h1><p id="who">Divyata ki Aur Yatra</p></div></header>
-<main><div id="app"></div></main>
+<main><div id="flash"></div><div id="app"></div></main>
 <script>
 {
 // Same script as the registration form and the key desk; every call carries the signed-in person's token.
@@ -54,7 +54,7 @@ const API='https://script.google.com/macros/s/AKfycbySzB0b8Q5dp2IllSGpFJ1j4fBbq6
 const $=i=>document.getElementById(i), app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
-const READS=['teamLogin','teamLists','teamMine','teamPhone','teamOld'];
+const READS=['teamLogin','teamLists','teamMine','teamPhone','teamAll'];
 async function call(fn,...args){
  const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
@@ -62,13 +62,21 @@ async function call(fn,...args){
  catch(e){throw new Error(READS.includes(fn)?'No internet connection. Please try again.':'The connection was lost. Please check "My recent uploads" before trying again.')}
  if(j&&j.ok)return j.result;
  const m=String(j?.error||'Something went wrong. Please try again.').replace(/^(Exception|Error):\s*/,'');
+ dAt=0;
  if(/sign in again|page is closed/.test(m)&&fn!=='teamLogin'){signOut();note=m;bad=true;go('home')}
  throw new Error(m);
 }
 let T=null;                 // {token, exp, name, title}: this phone stays signed in for 12 hours
 try{T=JSON.parse(localStorage.getItem('teamT')||'null');if(!(T?.exp>Date.now()))T=null}catch(e){}
-const signOut=()=>{T=null;L=null;try{localStorage.removeItem('teamT')}catch(e){}};
-let L=null, V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
+const signOut=()=>{T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest')}catch(e){}};
+// All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
+// Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
+let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){r.old.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();return}}}finally{run=null}})());
+const age=()=>Date.now()-dAt;
+// After a save: the change shows at once, and the next screen asks the sheet again.
+const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
+let V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
 const CATS={
  pay:{t:'Upload payment screenshot',h:'भुगतान स्क्रीनशॉट',why:f=>f.rec?`Balance ${rs(f.due-f.rec)} of ${rs(f.due)}`:`${rs(f.due)} · ${f.wa?'guest said they will send it on WhatsApp':'no screenshot yet'}`},
  id:{t:'Upload photo ID',h:'पहचान पत्र',why:f=>`${f.people.length} ${f.people.length>1?'people':'person'} · no ID yet`},
@@ -79,11 +87,11 @@ const back=(t='Back')=>`<button type="button" class="sec big" id="back">${t}</bu
 const showNote=()=>{const n=note,c=bad?'err':'ok';note='';bad=false;return n?`<div class="note ${c}" role="status">${esc(n)}</div>`:''};
 const err=(id,t)=>{const e=$(id);if(e)e.innerHTML=t?`<div class="note err" role="alert">${esc(t)}</div>`:''};
 const busy=(b,t)=>{const old=b.textContent;app.querySelectorAll('button').forEach(x=>x.disabled=true);b.textContent=t;return()=>{app.querySelectorAll('button').forEach(x=>x.disabled=false);b.textContent=old}};
-// Loads something, then paints it, unless the person has moved to another screen meanwhile.
-async function load(fn,paint){
- const my=++turn;app.innerHTML='<div class="card" role="status">Loading…</div>';
- try{const r=await fn();if(my===turn)paint(r)}
- catch(e){if(my!==turn)return;app.innerHTML=`<div class="note err" role="alert">${esc(e.message)}</div><button class="big" id="again">Try again</button>${back()}`;on('again',draw);on('back',()=>go('home'))}
+// Paints from memory at once and, if that is older than a few seconds, again when the sheet has answered (only if something changed and the person is still here).
+function show(paint,{wait=false,max=20000}={}){
+ const my=++turn,had=D&&!(wait&&!dAt),was=JSON.stringify(D);
+ if(had){paint(false);if(age()<max)return}else app.innerHTML='<div class="card" role="status">Loading…</div>';
+ refresh().then(()=>{if(my===turn&&D&&(!had||JSON.stringify(D)!==was))paint(had)}).catch(e=>{if(my!==turn||had)return;app.innerHTML=`<div class="note err" role="alert">${esc(e.message)}</div><button class="big" id="again">Try again</button>${back()}`;on('again',draw);on('back',()=>go('home'))});
 }
 
 function login(){
@@ -101,25 +109,26 @@ function home(){
  <button class="main" id="b4">Old Google Form guests<span>पुराने गूगल फॉर्म के अतिथि</span></button>
  <button class="sec big" id="b3">My recent uploads</button>`;
  on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));
+ if(age()>60000)refresh().catch(()=>{});
 }
-function cats(){load(()=>call('teamLists'),r=>{L=r;
+function cats(){show(()=>{const L=D.lists;
  app.innerHTML=`<h2>Update existing form</h2><p>What have you received from the guest?</p>${Object.keys(CATS).map(c=>`<button class="main" data-c="${c}">${CATS[c].t}<span>${CATS[c].h} · ${L[c].length} pending</span></button>`).join('')}${back()}`;
  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('list',b.dataset.c));on('back',()=>go('home'))})}
 function list(){
  const c=V.cat,n=showNote();
- const paint=()=>{const all=L[c];
+ const paint=again=>{const all=D.lists[c],q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
   app.innerHTML=`${n}<h2>${CATS[c].t}</h2><p>${all.length} pending. Finished forms are not shown.</p>
   <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
-  const show=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');
+  const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');
    const hit=all.filter(f=>!q||f.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&(f.id.slice(4).includes(d)||f.phone.includes(d)))),top=hit.slice(0,50);
    $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span></button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
    app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go('one',c,b.dataset.f))};
-  $('q').oninput=show;show();on('back',()=>go('cats'))};
- load(()=>call('teamLists'),r=>{L=r;paint()});
+  $('q').value=q0;if(f0)$('q').focus();$('q').oninput=find;find();on('back',()=>go('cats'))};
+ show(paint);
 }
-const saved=t=>{note=t;go('list',V.cat)};
+const saved=(f,t)=>{const c=V.cat;changed(d=>{d.lists[c]=d.lists[c].filter(x=>x.id!==f.id)});note=t;go('list',c)};
 function one(){
- const c=V.cat,f=L?.[c].find(x=>x.id===V.form);if(!f)return go('list',c);
+ const c=V.cat,f=D?.lists[c].find(x=>x.id===V.form);if(!f)return go('list',c);
  const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a><br><span class="soft">${esc(CATS[c].why(f))}</span></p></div>`;
  if(c==='mail'){
   app.innerHTML=head+`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
@@ -130,9 +139,9 @@ function one(){
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))return err('mm','Please check the mail ID.');
    if(a!==$('em2').value.trim().toLowerCase())return err('mm','The two mail IDs are not the same.');
    const done=busy($('ms'),'Saving…');
-   try{const r=await call('teamMail',f.id,a,false);if(r.failed)bad=true;saved(r.failed?`Mail ID saved for ${f.id}, but the email could not be sent. Please tell Jai.`:`Mail ID saved for ${f.id}. The guest was emailed ${r.sent}.`)}catch(x){done();err('mm',x.message)}};
+   try{const r=await call('teamMail',f.id,a,false);if(r.failed)bad=true;saved(f,r.failed?`Mail ID saved for ${f.id}, but the email could not be sent. Please tell Jai.`:`Mail ID saved for ${f.id}. The guest was emailed ${r.sent}.`)}catch(x){done();err('mm',x.message)}};
   on('no',async()=>{const b=$('no');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: guest has no mail ID';return}
-   const done=busy(b,'Saving…');try{await call('teamMail',f.id,'',true);saved(`${f.id} is marked as no mail ID. This guest gets WhatsApp messages only.`)}catch(x){done();err('mm',x.message)}});
+   const done=busy(b,'Saving…');try{await call('teamMail',f.id,'',true);saved(f,`${f.id} is marked as no mail ID. This guest gets WhatsApp messages only.`)}catch(x){done();err('mm',x.message)}});
  }else{
   app.innerHTML=head+`<div class="card"><h2>${CATS[c].t}</h2><div id="mm"></div>${pend?
    (pend.img?`<img src="${pend.url}" alt="Chosen file">`:`<p><b>${esc(pend.name)}</b></p>`)+
@@ -145,8 +154,10 @@ function one(){
    try{const p=await prepare(x,c);if(at!==V)return;if(pend)URL.revokeObjectURL(pend.url);pend=p;draw();$('save').scrollIntoView({block:'center'})}catch(y){err('mm',y.message)}};
   on('save',async()=>{const who=c==='id'?$('pp').value:'';if(c==='id'&&!who)return err('mm','Please choose whose ID this is.');
    const done=busy($('save'),'Saving…');
-   try{if(c==='id'){await call('teamId',f.id,who,pend.file,pend.thumb);saved(`Photo ID saved for ${f.id}.`)}
-    else{const r=await call('teamPay',f.id,pend.file);saved(`Payment screenshot saved for ${f.id}. `+(r.twin?`The same UTR is already on ${r.twin}, so please check that this is the right screenshot.`:'The payment will now be checked in the bank.'));}}
+   try{if(c==='id'){await call('teamId',f.id,who,pend.file,pend.thumb);saved(f,`Photo ID saved for ${f.id}.`)}
+    else{const r=await call('teamPay',f.id,pend.file);saved(f,`Payment screenshot saved for ${f.id}. The payment will now be checked in the bank.`);
+     // The amount and UTR are read afterwards, so nobody waits; if this call is lost, the evening run reads them.
+     call('teamPayRead',f.id,r.url).then(x=>{if(!x.twin||!T)return;$('flash').innerHTML=`<div class="note warn" role="alert">${esc(f.id)}, ${esc(f.name)}: the same UTR is already on ${esc(x.twin)}. Please check that this was the right screenshot. If not, remove it in My recent uploads.<button class="sec big" id="fok">OK</button></div>`;on('fok',()=>{$('flash').innerHTML=''})}).catch(()=>{});}}
    catch(x){done();err('mm',x.message)}});
  }
  on('back',()=>go('list',c));
@@ -163,13 +174,13 @@ async function prepare(x,c){
  if(x.size>6*1048576)throw new Error('This file is too large (max 6 MB).');
  o.file={name:x.name,type,data:await b64(x)};return o;
 }
-function recent(){const n=showNote();load(()=>call('teamMine'),m=>{
+function recent(){const note0=note,n=showNote();show(()=>{const m=D.mine;
  app.innerHTML=`${n}<h2>My recent uploads</h2><p>Only what you added. If something is wrong, remove it and the form goes back to the pending list.</p><div id="mm"></div>
  ${m.length?`<div class="card">${m.map(d=>`<div class="file"><div><b>${esc(d.form)} · ${esc(d.name)}</b><br>${esc(d.what)}: ${esc(d.detail)}<br><span class="soft">${esc(d.at)}</span></div>${d.canRemove?`<button class="sec" data-d="${esc(d.id)}">Remove</button>`:''}</div>`).join('')}</div><p class="soft">A payment screenshot can be removed only until it is ticked as received in bank. An email that has already gone cannot be called back.</p>`:'<div class="note warn">Nothing yet.</div>'}${back()}`;
  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
   if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}
-  const done=busy(b,'Removing…');try{await call('teamUndo',b.dataset.d);note='Removed. The form is pending again.';go('mine')}catch(x){done();err('mm',x.message);scrollTo(0,0)}});
- on('back',()=>go('home'))})}
+  const done=busy(b,'Removing…');try{await call('teamUndo',b.dataset.d);changed(d=>{d.mine=d.mine.filter(x=>x.id!==b.dataset.d)});note='Removed. The form is pending again.';go('mine')}catch(x){done();err('mm',x.message);scrollTo(0,0)}});
+ on('back',()=>go('home'))},{wait:!note0})}
 function newForm(){
  app.innerHTML=`<form class="card" id="nw"><h2>Fill new form</h2><p>Filled by: <b>${esc(T.name)}</b></p>
  <label for="gn">Guest's name</label><input id="gn" autocomplete="off"><label for="gp">Guest's own WhatsApp number (not yours)</label><input id="gp" type="tel" inputmode="numeric" autocomplete="off" placeholder="10 digits">
@@ -185,36 +196,39 @@ function newForm(){
   location.href='../register/?team=1'};
 }
 // Guests of the old Google Form who are not on the new form yet.
-let O=[],asked='';
-function olds(){const n=showNote();load(()=>call('teamOld'),r=>{O=r.sort((a,b)=>!!a.sent-!!b.sent);
+let asked='';
+function olds(){const n=showNote();show(again=>{const O=D.old,q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
  const left=O.filter(o=>!o.sent).length;
  app.innerHTML=`${n}<h2>Old Google Form guests</h2><p>${O.length} not on the new form yet, ${left} still to be messaged.</p>
  <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
- const show=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/\s/g,''),hit=O.filter(o=>!q||o.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&o.phone.includes(d)));
-  $('li').innerHTML=hit.map(o=>`<button class="item" data-o="${esc(o.key)}"><b>${esc(o.name)}</b><br><span class="soft">${esc(o.phone||'no mobile number')} · ${esc(o.city)}</span><br><span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></button>`).join('')||`<div class="note ${O.length?'warn':'ok'}">${O.length?'No guest matches. They may already be on the new form.':'All old guests are on the new form.'}</div>`;
+ const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/\s/g,''),hit=O.filter(o=>!q||o.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&o.phone.includes(d)));
+  $('li').innerHTML=hit.map(o=>`<button class="item" data-o="${esc(o.key)}"><b>${esc(o.name)}</b><br><span class="soft">${esc(o.phone||'no mobile number')} · ${esc(o.city)}</span><br><span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></button>`).join('')||`<div class="note ${O.length?'warn':'ok'}">${O.length?'No guest matches. They may already be on the new form.':D.oldError?esc(D.oldError):'All old guests are on the new form.'}</div>`;
   app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{asked='';go('old','',b.dataset.o)})};
- $('q').oninput=show;show();on('back',()=>go('home'))})}
-// Loads again when a guest is opened, so that a message sent by someone else a minute ago shows.
-function old(){const k=V.form,n=showNote();load(()=>call('teamOld'),r=>{O=r;const o=O.find(x=>x.key===k);
+ $('q').value=q0;if(f0)$('q').focus();$('q').oninput=find;find();on('back',()=>go('home'))})}
+// Details show at once. If they are older than a minute, the WhatsApp button waits for the sheet, so that two people do not message the same guest.
+function old(){const k=V.form,at=V;let n=showNote(),wait=Date.now()-got>60000,o=D?.old.find(x=>x.key===k);
+ if(!D)return go('olds');
  if(!o){note='This guest is already on the new form.';return go('olds')}
- const old=[['City',o.city],['Age, gender',[o.age,o.gender].filter(Boolean).join(', ')],['Room asked',[o.t1&&'Khatu Bagh: '+o.t1,o.t2&&'Jangid Bhavan: '+o.t2].filter(Boolean).join(' / ')],['Room note',o.room],['Coming with',o.who]].filter(x=>x[1]);
- const paint=()=>{
+ const info=()=>[['City',o.city],['Age, gender',[o.age,o.gender].filter(Boolean).join(', ')],['Room asked',[o.t1&&'Khatu Bagh: '+o.t1,o.t2&&'Jangid Bhavan: '+o.t2].filter(Boolean).join(' / ')],['Room note',o.room],['Coming with',o.who]].filter(x=>x[1]);
+ const paint=()=>{const fn0=$('fn')?.value||'',old=info();
   app.innerHTML=`${n}<div class="card"><h2>${esc(o.name)}</h2><p>${o.phone?`<a href="tel:+91${esc(o.phone)}">${esc(o.phone)}</a>`:'No mobile number'}</p>
   <dl>${old.map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>${o.n>1?`<p class="soft">Filled the old form ${o.n} times. These are the latest details.</p>`:''}
   <span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></div><div id="mm"></div>
   ${asked===o.key?`<div class="card"><h2>Did you send the message?</h2><p>Tap Yes only after you pressed send in WhatsApp.</p><button class="green big" id="yes">Yes, sent</button><button class="sec big" id="notyet">No, not sent</button></div>`
-  :`<div class="card">${o.phone?`<a class="go ${o.sent?'sec':''}" id="wa" target="_blank" rel="noopener" href="https://wa.me/91${esc(o.phone)}?text=${encodeURIComponent(o.text)}">${o.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">Opens the ready message, with a link to the form with name and phone filled in. It goes from your own WhatsApp.</p>`:''}
+  :`<div class="card">${o.phone&&wait?'<button class="big" id="wt" disabled>Checking if already messaged…</button>':o.phone?`<a class="go ${o.sent?'sec':''}" id="wa" target="_blank" rel="noopener" href="https://wa.me/91${esc(o.phone)}?text=${encodeURIComponent(o.text)}">${o.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">Opens the ready message, with a link to the form with name and phone filled in. It goes from your own WhatsApp.</p>`:''}
    <button class="big" id="fill">Fill form for guest</button><p class="soft">Opens the new form with this guest's name and numbers filled in.</p></div>
   <div class="card"><h3>Already filled with another number?</h3><label for="fn">New Form No</label><div class="row"><input id="fn" autocomplete="off" placeholder="KDY-0000"><button class="sec" id="fb">Check</button></div><div id="fm"></div></div>
   ${o.sent?'<button class="sec big" id="undo">Message was not sent</button>':''}`}${back('Back to list')}`;
-  const mark=async(b,s)=>{const done=busy(b,'Saving…');try{const r=await call('teamOldSent',o.key,s);asked='';if(s){note=`Marked as messaged: ${o.name}.`;go('olds')}else{o.sent=r.sent;paint()}}catch(x){done();err('mm',x.message)}};
+  const mark=async(b,s)=>{const done=busy(b,'Saving…');try{const r=await call('teamOldSent',o.key,s,o.sent);asked='';changed(d=>{o.sent=r.sent;const x=d.old.find(y=>y.key===o.key);if(x)x.sent=r.sent});if(r.other){n=`<div class="note warn" role="status">Someone else changed this a moment ago: ${o.sent?'messaged '+esc(o.sent):'not messaged'}.</div>`;paint()}else if(s){note=`Marked as messaged: ${o.name}.`;go('olds')}else{n='';paint()}}catch(x){done();err('mm',x.message)}};
   on('wa',()=>setTimeout(()=>{asked=o.key;paint()},300));on('yes',()=>mark($('yes'),true));on('notyet',()=>{asked='';paint()});on('undo',()=>mark($('undo'),false));
   on('fill',()=>{try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:o.name,phone:o.phone,emPhone:o.em,old:o.key,info:old.map(x=>x[0]+': '+x[1]).join(' · ')}))}catch(x){}location.href='../register/?team=1'});
   on('fb',async()=>{const done=busy($('fb'),'…');try{const f=await call('teamOldLink',o.key,$('fn').value.trim(),false);done();
     $('fm').innerHTML=`<div class="note warn">${esc(f.id)} is <b>${esc(f.name)}</b>. Is it the same guest?</div><button class="green big" id="fy">Yes, same guest</button>`;
-    on('fy',async()=>{const d2=busy($('fy'),'Saving…');try{await call('teamOldLink',o.key,f.id,true);note=`${o.name} is noted as ${f.id}.`;go('olds')}catch(x){d2();err('fm',x.message)}})}catch(x){done();err('fm',x.message)}});
-  on('back',()=>go('olds'))};
- paint()})}
+    on('fy',async()=>{const d2=busy($('fy'),'Saving…');try{await call('teamOldLink',o.key,f.id,true);changed(d=>{d.old=d.old.filter(x=>x.key!==o.key)});note=`${o.name} is noted as ${f.id}.`;go('olds')}catch(x){d2();err('fm',x.message)}})}catch(x){done();err('fm',x.message)}});
+  on('back',()=>go('olds'));if(fn0)$('fn').value=fn0};
+ paint();
+ if(wait)refresh().catch(()=>{}).then(()=>{if(at!==V||!T)return;wait=false;const x=D.old.find(y=>y.key===k);if(!x){note='This guest is already on the new form.';return go('olds')}o=x;if(!app.querySelector('button#fb:disabled'))paint()});
+}
 function draw(){
  turn++;
  $('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';

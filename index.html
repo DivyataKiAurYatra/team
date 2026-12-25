@@ -73,8 +73,10 @@ const signOut=()=>{T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localSt
 // All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
 // Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
 let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
-const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();return}}}finally{run=null}})());
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if(lim()&&!was&&!V.scr.startsWith('old'))draw();return}}}finally{run=null}})());
 const age=()=>Date.now()-dAt;
+// Access to the old Google Form guests only: that list is the first screen, nothing else is shown (the script refuses the rest too).
+const lim=()=>T?.access==='old';
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
 let V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
@@ -227,7 +229,7 @@ let asked='';
 function olds(){const n=showNote();show(again=>{const O=D.old,q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
  const left=O.filter(o=>!o.sent).length;
  app.innerHTML=`${n}<h2>Old Google Form guests</h2><p>${O.length} not on the new form yet, ${left} still to be messaged.</p>
- <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
+ <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${lim()?'':back()}`;
  const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/\s/g,''),hit=O.filter(o=>!q||o.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&o.phone.includes(d)));
   $('li').innerHTML=hit.map(o=>`<button class="item" data-o="${esc(o.key)}"><b>${esc(o.name)}</b><br><span class="soft">${esc(o.phone||'no mobile number')} · ${esc(o.city)}</span><br><span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></button>`).join('')||`<div class="note ${O.length?'warn':'ok'}">${O.length?'No guest matches. They may already be on the new form.':D.oldError?esc(D.oldError):'All old guests are on the new form.'}</div>`;
   app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{asked='';go('old','',b.dataset.o)})};
@@ -257,7 +259,7 @@ function old(){const k=V.form,at=V;let n=showNote(),wait=Date.now()-got>60000,o=
  if(wait)refresh().catch(()=>{}).then(()=>{if(at!==V||!T)return;wait=false;const x=D.old.find(y=>y.key===k);if(!x){note='This guest is already on the new form.';return go('olds')}o=x;if(!app.querySelector('button#fb:disabled'))paint()});
 }
 function draw(){
- turn++;
+ turn++;if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};
  $('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
  on('out',()=>{signOut();go('home')});
  if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old})[V.scr]();

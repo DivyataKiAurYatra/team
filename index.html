@@ -267,7 +267,7 @@ function old(){const k=V.form,at=V;let n=showNote(),wait=Date.now()-got>60000,o=
 // Payment checking: Yes = money seen in the bank. The WhatsApp message is ready as soon as a full payment is saved.
 const CHK={up:['Screenshot uploaded','स्क्रीनशॉट अपलोड हुआ'],not:['Screenshot not uploaded','स्क्रीनशॉट अपलोड नहीं हुआ'],done:['Already checked','जाँच हो चुकी']};
 function chk(){const n=showNote();show(()=>{const K=D.check;if(!K)return go('home');
- app.innerHTML=`${n}<h2>Check payments</h2>${['up','not','done'].map(c=>{const l=K[c],no=l.filter(f=>f.no).length;return `<button class="${c==='done'?'sec big':'main'}" data-k="${c}">${CHK[c][0]}<span>${c==='done'?'':CHK[c][1]+' · '+(l.length-no)+' to check'+(no?`, ${no} ${c==='up'?'not found in bank':'marked not received'}`:'')}</span></button>`}).join('')}${chkOnly()?'':back()}`;
+ app.innerHTML=`${n}<h2>Check payments</h2>${['up','not','done'].map(c=>{const l=K[c],no=l.filter(f=>f.no).length,tw=l.filter(f=>f.twins?.length).length;return `<button class="${c==='done'?'sec big':'main'}" data-k="${c}">${CHK[c][0]}<span>${c==='done'?'':CHK[c][1]+' · '+(l.length-no)+' to check'+(no?`, ${no} ${c==='up'?'not found in bank':'marked not received'}`:'')}${tw?`<br>⚠ ${tw} with a repeated screenshot or UTR`:''}</span></button>`}).join('')}${chkOnly()?'':back()}`;
  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>go('chl',b.dataset.k));on('back',()=>go('home'))})}
 // Screenshots load one after another (three at a time) as they come into view.
 let picQ=[],picN=0;
@@ -310,27 +310,38 @@ function chl(){
  const doneCard=(el,r)=>{el.innerHTML=`${top(r)}<p class="soft">${esc(r.text)}<br>${esc(r.who)}, ${esc(r.at)}</p><div class="wb"></div>`;waSent(el.querySelector('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(r)}<div class="note ok" role="status">Taken back. The form is in the list to check again.${m}</div>`})};
  const card=(el,f)=>{
   const bal=f.due-f.rec,k='k'+Math.random().toString(36).slice(2);
-  const why=f.via==='WhatsApp'?'Guest said they will send the screenshot on WhatsApp.':f.utr?'Guest gave only the UTR.':f.rec?'':'Nothing received from the guest yet.';
-  const utr=`<div class="row"><div style="flex:3"><label for="${k}u">UTR${c==='up'?'':' (if you have it)'}</label><input id="${k}u" class="u" autocomplete="off" value="${esc(f.utr)}"></div><div style="flex:2"><label for="${k}d">Date</label><input id="${k}d" class="d" type="date" value="${esc(f.date)}"></div></div>`;
-  const facts=`${top(f)}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}${f.twin?`<div class="note warn">Same UTR is also on ${esc(f.twin)}.</div>`:''}`;
-  el.innerHTML=(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+(c==='up'?`<form>
-  <label for="${k}a">Amount received (Rs)</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off" value="${esc(f.amount)}"><div class="am"></div>${utr}
-  <fieldset class="yn"><legend>Money seen in the bank? · बैंक में पैसा आ गया?</legend><label><input type="radio" name="${k}" value="yes">Yes · हाँ</label><label class="n"><input type="radio" name="${k}" value="no">No · नहीं</label></fieldset>`
+  const why=f.via==='WhatsApp'?'Guest said they will send the screenshot on WhatsApp.':f.utr?'Guest gave a UTR, but no screenshot.':f.rec?'':'Nothing received from the guest yet.';
+  const utr=`<label for="${k}u">UTR number · UTR नंबर</label><input id="${k}u" class="u" autocomplete="off" autocapitalize="characters" maxlength="30" aria-describedby="${k}h">
+  <label for="${k}t">Transaction number · ट्रांज़ैक्शन नंबर</label><input id="${k}t" class="t" autocomplete="off" autocapitalize="characters" maxlength="40" aria-describedby="${k}h"><p class="soft" id="${k}h">Please type both from the bank. Both are needed.${f.utr?' The UTR is compared with the one we have for this form.':' We have no UTR for this form to compare with, so please check carefully.'}</p>
+  <label for="${k}d">Payment date</label><input id="${k}d" class="d" type="date" value="${esc(f.date)}">`;
+  const facts=`${top(f)}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}`;
+  const rep=(f.twins||[]).map(t=>`<div class="note err" role="note"><b>⚠ Already used: same ${esc(t.what)} is ${t.id===f.id?'on another payment of this form':'on '+esc(t.id)}</b><br>${t.ok?'That payment is already confirmed.':'That payment is also not checked yet.'}</div>`).join('');
+  el.innerHTML=rep+(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+(c==='up'?`<form>
+  <label for="${k}a">Amount received (Rs)</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off" value="${esc(f.amount)}"><div class="am"></div>
+  <fieldset class="yn"><legend>Money seen in the bank? · बैंक में पैसा आ गया?</legend><label><input type="radio" name="${k}" value="yes">Yes · हाँ</label><label class="n"><input type="radio" name="${k}" value="no">No · नहीं</label></fieldset><div class="ut" hidden>${utr}</div>`
   :`<form><fieldset class="yn v"><legend>What do you see in the bank? · बैंक में क्या दिखा?</legend><label><input type="radio" name="${k}" value="full">${f.rec?'Full balance':'Full payment'} received (${rs(bal)}) · पूरा</label><label><input type="radio" name="${k}" value="part">Partial payment received · आंशिक</label><label class="n"><input type="radio" name="${k}" value="none">Payment not received · नहीं मिला</label></fieldset>
   <div class="pa" hidden><label for="${k}a">How much was received? (Rs) · कितना मिला?</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off"><div class="am"></div></div><div class="ut" hidden>${utr}</div>`)+
   `<p class="soft em"></p><div class="er"></div><button class="big sv">Save</button></form>`;
   const q=s=>el.querySelector(s),er=(t,w)=>q('.er').innerHTML=t?`<div class="note ${w?'warn':'err'}" role="alert">${esc(t)}</div>`:'';
-  let sure=false;const num=()=>Number(q('.a').value.replace(/[^\d.]/g,'')),pick=()=>q('input[type=radio]:checked')?.value||'';
+  let sure=false,sureUtr=false,surePic=false,uSeen='';const num=()=>Number(q('.a').value.replace(/[^\d.]/g,'')),pick=()=>q('input[type=radio]:checked')?.value||'';
   const hint=()=>{const n=num(),y=pick();q('.am').innerHTML=n&&n!==bal?`<p class="soft">${n<bal?`Remaining ${rs(bal-n)}: the guest gets a message with the payment link.`:`${rs(n-bal)} more than the balance.`}</p>`:'';
-   if(c==='not'){q('.pa').hidden=y!=='part';q('.ut').hidden=y!=='full'&&y!=='part'}
+   if(c==='not')q('.pa').hidden=y!=='part';q('.ut').hidden=!y||y==='no'||y==='none';
    q('.em').textContent=!y||y==='no'?'':f.mail?'On save, the guest gets the email at once and the WhatsApp message is ready for you.':'This guest has no mail ID. The WhatsApp message is ready after saving.'};hint();
-  q('form').oninput=()=>{touched=true;sure=false;er('');q('.sv').textContent='Save';hint()};
+  q('form').oninput=()=>{touched=true;sure=sureUtr=surePic=false;er('');q('.sv').textContent='Save';hint()};
   q('form').onsubmit=async e=>{e.preventDefault();const y=pick(),n=num();
    if(!y)return er('Please choose an answer.');if((y==='yes'||y==='part')&&!(n>0))return er('Please enter the amount received in the bank.');
    if(y==='part'&&n>=bal)return er(`${rs(n)} is the full amount or more. Please choose Full payment.`);
+   const pays=y!=='no'&&y!=='none',ut=q('.u').value.replace(/[^A-Za-z0-9]/g,''),tx=q('.t').value.trim();
+   if(pays){if(ut.length<12){er(ut?'The UTR number is too short: 12 digits for UPI. Please check it.':'Please type the UTR number from the bank.');return q('.u').focus()}
+    if(tx.length<4){er('Please type the transaction number from the bank.');return q('.t').focus()}
+    const pic=(f.twins||[]).find(t=>t.what==='screenshot');
+    if(pic&&!surePic){surePic=true;q('.sv').textContent='Save anyway';return er(`The same screenshot is also on ${pic.id===f.id?'another payment of this form':pic.id}. Save only if you are sure that this is a separate payment.`,true)}}
    touched=true;er('');const all=el.querySelectorAll('form input,form button');all.forEach(i=>i.disabled=true);q('.sv').textContent='Saving…';
-   let r;try{r=await call('teamCheckSave',{form:f.id,pay:f.pay,rec:f.rec,kind:y,amount:n,utr:q('.u').value.trim(),date:q('.d').value,sure})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
-   if(r.twin){all.forEach(i=>i.disabled=false);sure=true;q('.sv').textContent='Save anyway';return er(`The same UTR is already on ${r.twin}. It may be the same payment twice. Save only if you are sure.`,true)}
+   let r;try{r=await call('teamCheckSave',{form:f.id,pay:f.pay,rec:f.rec,kind:y,amount:n,utr:pays?ut:'',txn:pays?tx:'',date:q('.d').value,sure,sureUtr})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
+   if(r.differs){all.forEach(i=>i.disabled=false);const again=uSeen===ut;uSeen=ut;q('.sv').textContent='Save';
+    if(!again){er('This UTR number does not match the one we have for this form. Please check the UTR number once again. · कृपया UTR नंबर एक बार फिर जाँचें।');return q('.u').select()}
+    sureUtr=true;q('.sv').textContent='Save anyway';return er('The UTR number still does not match. Save only if this is exactly the number in the bank. The difference will be noted in the sheet.',true)}
+   if(r.twin){all.forEach(i=>i.disabled=false);sure=true;q('.sv').textContent='Save anyway';return er(`The same ${r.what} is already on ${r.twin===f.id?'another payment of this form':r.twin}${r.ok?', and that payment is confirmed':''}. It may be the same payment twice. Save only if you are sure.`,true)}
    const money=y!=='no'&&y!=='none';
    changed(d=>{const K=d.check;if(!K)return;K.done.forEach(x=>{if(x.id===r.id){x.undo=false;x.wa=null}});K.done.unshift(r);const i=K[c].findIndex(x=>x.id===f.id&&x.pay===f.pay);if(i>=0){if(money)K[c].splice(i,1);else K[c][i]={...K[c][i],no:r.no}}});
    const mt={due:' Sending the email…',sent:' Email sent.',none:' No mail ID, so please send the WhatsApp message.',later:' The email could not go now, it goes at 8 PM.'};

@@ -333,10 +333,13 @@ function chl(){
    if(r.twin){all.forEach(i=>i.disabled=false);sure=true;q('.sv').textContent='Save anyway';return er(`The same UTR is already on ${r.twin}. It may be the same payment twice. Save only if you are sure.`,true)}
    const money=y!=='no'&&y!=='none';
    changed(d=>{const K=d.check;if(!K)return;K.done.forEach(x=>{if(x.id===r.id){x.undo=false;x.wa=null}});K.done.unshift(r);const i=K[c].findIndex(x=>x.id===f.id&&x.pay===f.pay);if(i>=0){if(money)K[c].splice(i,1);else K[c][i]={...K[c][i],no:r.no}}});
+   const mt={due:' Sending the email…',sent:' Email sent.',none:' No mail ID, so please send the WhatsApp message.',later:' The email could not go now, it goes at 8 PM.'};
+   // The email goes in a second call, so that the WhatsApp message is ready first. If this call is lost, the 8 PM run sends it.
+   const mail=r.mail==='due'?call('teamCheckMail',r.up).then(x=>x.mail,()=>'later'):null;
+   if(mail)mail.then(k=>{r.mail=k;const e=q('.ms');if(e)e.textContent=mt[k]||'';if(k==='sent')r.text+=' · email sent'});
    if(at!==V)return;
    const t=y==='no'?'Saved: not found in bank. The form stays in this list and nothing goes to the guest.':y==='none'?`Saved: payment not received. ${rs(r.bal)} to pay.`:r.full?`Payment confirmed: ${rs(r.rec)}, fully paid.`:`${rs(r.amount)} received. Remaining ${rs(r.bal)}.`;
-   const m={sent:' Email sent.',none:' No mail ID, so please send the WhatsApp message.',later:' The email goes at 8 PM.',failed:' The email could not be sent, so please send the WhatsApp message.'}[r.mail]||'';
-   el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}${m}</div><div class="wb"></div>`;
+   el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}<span class="ms">${mt[r.mail]||''}</span></div><div class="wb"></div>`;
    waSent(q('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(f)}<div class="note ok" role="status">Taken back. Open the list again to check this form.${m}</div>`})};
  };
  show(paint);

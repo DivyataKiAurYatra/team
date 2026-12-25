@@ -41,6 +41,7 @@ img{max-width:100%;max-height:300px;border-radius:8px;display:block;margin:10px 
 dl{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:4px 10px;margin:8px 0;font-size:15px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 a.go{display:block;text-align:center;text-decoration:none;font-weight:600;padding:12px 16px;border-radius:8px;background:#2f7d4f;color:#fff}a.go.sec{background:var(--card);color:var(--link);border:1px solid currentColor}
 button.main{display:block;width:100%;font-size:19px;padding:20px 16px;margin-bottom:12px;text-align:left}button.main span{display:block;font-size:15px;font-weight:400}
+summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--link)}.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;border-left:3px solid var(--line);padding-left:10px;margin:0 0 10px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -59,7 +60,7 @@ async function call(fn,...args){
  const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
  try{j=await send().catch(e=>{if(!READS.includes(fn))throw e;return new Promise(r=>setTimeout(r,900)).then(send)})}
- catch(e){throw new Error(READS.includes(fn)?'No internet connection. Please try again.':'The connection was lost. Please check "My recent uploads" before trying again.')}
+ catch(e){throw new Error(READS.includes(fn)||fn==='teamWaSent'?'No internet connection. Please try again.':'The connection was lost. Please check "My recent uploads" before trying again.')}
  if(j&&j.ok)return j.result;
  const m=String(j?.error||'Something went wrong. Please try again.').replace(/^(Exception|Error):\s*/,'');
  dAt=0;
@@ -68,11 +69,11 @@ async function call(fn,...args){
 }
 let T=null;                 // {token, exp, name, title}: this phone stays signed in for 12 hours
 try{T=JSON.parse(localStorage.getItem('teamT')||'null');if(!(T?.exp>Date.now()))T=null}catch(e){}
-const signOut=()=>{T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest')}catch(e){}};
+const signOut=()=>{T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest');sessionStorage.removeItem('teamDone')}catch(e){}};
 // All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
 // Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
 let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
-const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){r.old.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();return}}}finally{run=null}})());
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();return}}}finally{run=null}})());
 const age=()=>Date.now()-dAt;
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
@@ -80,7 +81,8 @@ let V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
 const CATS={
  pay:{t:'Upload payment screenshot',h:'भुगतान स्क्रीनशॉट',why:f=>f.rec?`Balance ${rs(f.due-f.rec)} of ${rs(f.due)}`:`${rs(f.due)} · ${f.wa?'guest said they will send it on WhatsApp':'no screenshot yet'}`},
  id:{t:'Upload photo ID',h:'पहचान पत्र',why:f=>`${f.people.length} ${f.people.length>1?'people':'person'} · no ID yet`},
- mail:{t:'Add mail ID',h:'ईमेल',why:()=>'No mail ID yet'}};
+ mail:{t:'Add mail ID',h:'ईमेल',why:()=>'No mail ID yet'},
+ wa:{t:'Send WhatsApp message',h:'व्हाट्सएप संदेश भेजें',why:f=>f.label+(f.sent?` · sent ${f.sent}`:' · not marked as sent here')}};
 const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
 const go=(scr,cat='',form='')=>{if(pend)URL.revokeObjectURL(pend.url);V={scr,cat,form};pend=null;draw();scrollTo(0,0)};
 const back=(t='Back')=>`<button type="button" class="sec big" id="back">${t}</button>`;
@@ -112,29 +114,45 @@ function home(){
  if(age()>60000)refresh().catch(()=>{});
 }
 function cats(){show(()=>{const L=D.lists;
- app.innerHTML=`<h2>Update existing form</h2><p>What have you received from the guest?</p>${Object.keys(CATS).map(c=>`<button class="main" data-c="${c}">${CATS[c].t}<span>${CATS[c].h} · ${L[c].length} pending</span></button>`).join('')}${back()}`;
+ app.innerHTML=`<h2>Update existing form</h2><p>What do you want to do for the guest?</p>${Object.keys(CATS).map(c=>`<button class="main" data-c="${c}">${CATS[c].t}<span>${CATS[c].h} · ${L[c].length} ${c==='wa'?'ready':'pending'}</span></button>`).join('')}${back()}`;
  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>go('list',b.dataset.c));on('back',()=>go('home'))})}
 function list(){
  const c=V.cat,n=showNote();
  const paint=again=>{const all=D.lists[c],q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
-  app.innerHTML=`${n}<h2>${CATS[c].t}</h2><p>${all.length} pending. Finished forms are not shown.</p>
+  app.innerHTML=`${n}<h2>${CATS[c].t}</h2><p>${c==='wa'?`${all.length} ready. Each guest's message fits their form today.`:`${all.length} pending. Finished forms are not shown.`}</p>
   <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
   const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');
    const hit=all.filter(f=>!q||f.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&(f.id.slice(4).includes(d)||f.phone.includes(d)))),top=hit.slice(0,50);
-   $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span></button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
+   $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span></button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${c==='wa'?'No guest with a ready message.':all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
    app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go('one',c,b.dataset.f))};
   $('q').value=q0;if(f0)$('q').focus();$('q').oninput=find;find();on('back',()=>go('cats'))};
  show(paint);
 }
-const saved=(f,t)=>{const c=V.cat;changed(d=>{d.lists[c]=d.lists[c].filter(x=>x.id!==f.id)});note=t;go('list',c)};
+const saved=(f,t)=>{const c=V.cat;changed(d=>{d.lists[c]=d.lists[c].filter(x=>x.id!==f.id);if(c==='pay')d.lists.wa=d.lists.wa.filter(x=>x.id!==f.id||x.k!=='link')});note=t;go('list',c)};
+// The message stored in the sheet for this guest ("Send on WhatsApp"), sent from the member's own WhatsApp. If the lists are older than
+// a minute the button waits for the sheet, so that nobody is reminded who has just paid or was just messaged.
+function waBox(id){
+ const at=V;let wait=Date.now()-got>60000,ask=false,e='';
+ const paint=()=>{const b=$('wb'),m=D.lists.wa.find(x=>x.id===id);if(!b)return;
+  b.innerHTML=wait?'<div class="card"><button class="big" disabled style="margin:0">Checking the WhatsApp message…</button></div>'
+  :!m?(V.cat==='wa'?'<div class="note ok">No message is waiting for this guest now.</div>':'')
+  :ask?`<div class="card"><h2>Did you send the message?</h2><p>Tap Yes only after you pressed send in WhatsApp.</p><div id="wm"></div><button class="green big" id="wy">Yes, sent</button><button type="button" class="sec big" id="wn">No, not sent</button></div>`
+  :`<div class="card"><h2>${esc(m.label)}</h2><span class="pill ${m.sent?'ok':'warn'}">${m.sent?'Sent '+esc(m.sent):'Not marked as sent here'}</span><a class="go ${m.sent?'sec':''}" style="margin-top:12px" id="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(m.p)}?text=${encodeURIComponent(m.t)}">${m.sent?'Send WhatsApp again':'Send WhatsApp'}</a><details><summary>Read the message</summary><p class="msg">${esc(m.t)}</p></details><p class="soft">Same message as in the Google Sheet. It goes from your own WhatsApp.</p></div>`;
+  on('wa',()=>setTimeout(()=>{if(at===V){ask=true;paint()}},300));on('wn',()=>{ask=false;paint()});
+  on('wy',async()=>{const done=busy($('wy'),'Saving…');try{const r=await call('teamWaSent',id,m.k);changed(d=>{const x=d.lists.wa.find(y=>y.id===id);if(x&&x.k===m.k)x.sent=r.sent});done();if(at===V&&T){ask=false;paint()}}catch(x){done();err('wm',x.message)}})};
+ paint();
+ if(wait)refresh().catch(()=>{}).then(()=>{if(at===V&&T){wait=false;paint()}});
+}
 function one(){
- const c=V.cat,f=D?.lists[c].find(x=>x.id===V.form);if(!f)return go('list',c);
+ if(!D)return show(()=>one());
+ const c=V.cat,f=D.lists[c].find(x=>x.id===V.form);if(!f){if(c==='wa')note=`There is no ready WhatsApp message for ${V.form} now.`;return go('list',c)}
  const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a><br><span class="soft">${esc(CATS[c].why(f))}</span></p></div>`;
- if(c==='mail'){
+ if(c==='wa')app.innerHTML=`${showNote()}${head}<div id="wb"></div>${back('Back to list')}`;
+ else if(c==='mail'){
   app.innerHTML=head+`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
   <label for="em2">Type it once more</label><input id="em2" type="email" autocomplete="off">
   <p class="soft">After saving, the guest gets one email: ${esc(f.mail)}. Later emails go to them as usual.</p><div id="mm"></div>
-  <button class="green big" id="ms">Save mail ID</button><button type="button" class="sec big" id="no">Guest has no mail ID</button></form>`+back('Back to list');
+  <button class="green big" id="ms">Save mail ID</button><button type="button" class="sec big" id="no">Guest has no mail ID</button></form><div id="wb"></div>`+back('Back to list');
   $('mf').onsubmit=async e=>{e.preventDefault();const a=$('em').value.trim().toLowerCase();
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))return err('mm','Please check the mail ID.');
    if(a!==$('em2').value.trim().toLowerCase())return err('mm','The two mail IDs are not the same.');
@@ -148,7 +166,7 @@ function one(){
    (c==='id'?`<label for="pp">Whose ID is this?</label><select id="pp">${f.people.length>1?'<option value="">Choose…</option>':''}${f.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.age?', '+esc(p.age):''}</option>`).join('')}</select>`:'')+
    `<div class="note warn">This will be saved to <b>${esc(f.id)}, ${esc(f.name)}</b>. Is it the right guest?</div><button class="green big" id="save" style="margin-top:0">Yes, save</button><button class="sec big" id="cancel">Choose another photo</button>`
    :`<p>${c==='id'?'One ID per booking is enough.':'The amount and UTR are read from the screenshot.'}</p><button class="big" id="choose">Choose the photo from WhatsApp</button>`}
-   <input type="file" id="pick" accept="image/*,application/pdf" hidden></div>`+back('Back to list');
+   <input type="file" id="pick" accept="image/*,application/pdf" hidden></div>${pend?'':'<div id="wb"></div>'}`+back('Back to list');
   const open=()=>{$('pick').value='';$('pick').click()};on('choose',open);on('cancel',open);
   $('pick').onchange=async e=>{const x=e.target.files[0];if(!x)return;const at=V;
    try{const p=await prepare(x,c);if(at!==V)return;if(pend)URL.revokeObjectURL(pend.url);pend=p;draw();$('save').scrollIntoView({block:'center'})}catch(y){err('mm',y.message)}};
@@ -160,7 +178,7 @@ function one(){
      call('teamPayRead',f.id,r.url).then(x=>{if(!x.twin||!T)return;$('flash').innerHTML=`<div class="note warn" role="alert">${esc(f.id)}, ${esc(f.name)}: the same UTR is already on ${esc(x.twin)}. Please check that this was the right screenshot. If not, remove it in My recent uploads.<button class="sec big" id="fok">OK</button></div>`;on('fok',()=>{$('flash').innerHTML=''})}).catch(()=>{});}}
    catch(x){done();err('mm',x.message)}});
  }
- on('back',()=>go('list',c));
+ on('back',()=>go('list',c));if($('wb'))waBox(f.id);
 }
 const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('This file could not be read. Please try another.'));r.readAsDataURL(blob)});
 async function prepare(x,c){
@@ -244,6 +262,8 @@ function draw(){
  on('out',()=>{signOut();go('home')});
  if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old})[V.scr]();
 }
+// Back from a form just filled for a guest: its message comes first.
+try{const d=sessionStorage.getItem('teamDone');sessionStorage.removeItem('teamDone');if(d&&T){V={scr:'one',cat:'wa',form:d};note=`Form ${d} is saved.`}}catch(e){}
 draw();
 }
 </script>

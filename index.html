@@ -79,10 +79,10 @@ const signOut=()=>{shots={};T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';tr
 // All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
 // Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
 let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
-const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if((lim()&&!was&&!V.scr.startsWith('old'))||(chkOnly()&&!V.scr.startsWith('ch')))draw();return}}}finally{run=null}})());
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if((lim()&&!was&&!V.scr.startsWith('old'))||(was&&!lim())||(chkOnly()&&!V.scr.startsWith('ch')))draw();return}}}finally{run=null}})());
 const age=()=>Date.now()-dAt;
 // Access to the old Google Form guests only: that list is the first screen, nothing else is shown (the script refuses the rest too).
-const lim=()=>T?.access==='old', chkOnly=()=>T?.access==='check', canChk=()=>T?.access==='all'||chkOnly();
+const lim=()=>T?.access==='old', chkOnly=()=>T?.access==='check', pair=()=>T?.access==='oldnew', canChk=()=>T?.access==='all'||chkOnly();
 let shots={};   // screenshots already loaded, in memory only
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
@@ -116,10 +116,10 @@ function login(){
 }
 function home(){
  app.innerHTML=`${showNote()}<button class="main" id="b1">Fill new form<span>नया फॉर्म भरें</span></button>
- <button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>
+ ${pair()?'':'<button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>'}
  ${canChk()?'<button class="main" id="b5">Check payments<span>भुगतान की जाँच करें</span></button>':''}
  <button class="main" id="b4">Old Google Form guests<span>पुराने गूगल फॉर्म के अतिथि</span></button>
- <button class="sec big" id="b3">My recent uploads</button>`;
+ ${pair()?'':'<button class="sec big" id="b3">My recent uploads</button>'}`;
  on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));on('b5',()=>go('chk'));
  if(age()>60000)refresh().catch(()=>{});
 }
@@ -367,7 +367,7 @@ function bar(){
 const top_=f=>()=>{if(!app.querySelector('#back:disabled'))f()};   // not while something is being saved
 $('tback').onclick=top_(()=>go(UP[V.scr],V.scr==='one'?V.cat:''));$('thome').onclick=top_(()=>go('home'));
 function draw(){
- turn++;if(chkOnly()&&!V.scr.startsWith('ch'))V={scr:'chk',cat:'',form:''};if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};
+ turn++;if(chkOnly()&&!V.scr.startsWith('ch'))V={scr:'chk',cat:'',form:''};if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};if(pair()&&!['home','new','olds','old'].includes(V.scr))V={scr:'home',cat:'',form:''};
  bar();$('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
  on('out',()=>{signOut();go('home')});
  if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old,chk,chl})[V.scr]();

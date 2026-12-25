@@ -41,7 +41,11 @@ img{max-width:100%;max-height:300px;border-radius:8px;display:block;margin:10px 
 dl{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:4px 10px;margin:8px 0;font-size:15px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 a.go{display:block;text-align:center;text-decoration:none;font-weight:600;padding:12px 16px;border-radius:8px;background:#2f7d4f;color:#fff}a.go.sec{background:var(--card);color:var(--link);border:1px solid currentColor}
 button.main{display:block;width:100%;font-size:19px;padding:20px 16px;margin-bottom:12px;text-align:left}button.main span{display:block;font-size:15px;font-weight:400}
-summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--link)}.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;border-left:3px solid var(--line);padding-left:10px;margin:0 0 10px}
+summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--link)}.pay{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:12px}.pay .pic{display:block;width:100%;min-height:150px;padding:0;background:var(--bg);color:var(--soft);border:1px solid var(--line);font-weight:400;font-size:14px;overflow:hidden;align-self:start}
+.pic img{margin:0;width:100%;max-height:none;border-radius:0}.yn{display:flex;gap:8px;border:0;padding:0;margin:12px 0 0}.yn legend{font-size:15px;padding:0;margin-bottom:4px}.yn label{flex:1;display:flex;gap:8px;align-items:center;justify-content:center;margin:0;border:1px solid var(--line);border-radius:8px;min-height:48px;font-weight:600;cursor:pointer}
+.yn input{width:20px;min-height:20px;margin:0}.yn label:has(:checked){background:var(--okb);color:var(--ok);border-color:currentColor}fieldset.v{flex-wrap:wrap}.v label{flex:1 0 100%;justify-content:flex-start;padding:0 12px}.yn label.n:has(:checked){background:var(--badb);color:var(--bad)}
+dialog{border:0;padding:0;background:#000;width:100vw;height:100vh;max-width:none;max-height:none}dialog img{max-height:none;margin:0 auto;border-radius:0}dialog button{position:fixed;right:12px;top:12px}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;border-left:3px solid var(--line);padding-left:10px;margin:0 0 10px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -55,12 +59,12 @@ const API='https://script.google.com/macros/s/AKfycbySzB0b8Q5dp2IllSGpFJ1j4fBbq6
 const $=i=>document.getElementById(i), app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
-const READS=['teamLogin','teamLists','teamMine','teamPhone','teamAll'];
+const READS=['teamShot','teamLogin','teamLists','teamMine','teamPhone','teamAll'];
 async function call(fn,...args){
  const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
  try{j=await send().catch(e=>{if(!READS.includes(fn))throw e;return new Promise(r=>setTimeout(r,900)).then(send)})}
- catch(e){throw new Error(READS.includes(fn)||fn==='teamWaSent'?'No internet connection. Please try again.':'The connection was lost. Please check "My recent uploads" before trying again.')}
+ catch(e){throw new Error(READS.includes(fn)||fn==='teamWaSent'?'No internet connection. Please try again.':/^teamCheck/.test(fn)?'The connection was lost. Please reload the page and see if this form is still in the list.':'The connection was lost. Please check "My recent uploads" before trying again.')}
  if(j&&j.ok)return j.result;
  const m=String(j?.error||'Something went wrong. Please try again.').replace(/^(Exception|Error):\s*/,'');
  dAt=0;
@@ -69,14 +73,15 @@ async function call(fn,...args){
 }
 let T=null;                 // {token, exp, name, title}: this phone stays signed in for 12 hours
 try{T=JSON.parse(localStorage.getItem('teamT')||'null');if(!(T?.exp>Date.now()))T=null}catch(e){}
-const signOut=()=>{T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest');sessionStorage.removeItem('teamDone')}catch(e){}};
+const signOut=()=>{shots={};T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest');sessionStorage.removeItem('teamDone')}catch(e){}};
 // All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
 // Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
 let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
-const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if(lim()&&!was&&!V.scr.startsWith('old'))draw();return}}}finally{run=null}})());
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if((lim()&&!was&&!V.scr.startsWith('old'))||(chkOnly()&&!V.scr.startsWith('ch')))draw();return}}}finally{run=null}})());
 const age=()=>Date.now()-dAt;
 // Access to the old Google Form guests only: that list is the first screen, nothing else is shown (the script refuses the rest too).
-const lim=()=>T?.access==='old';
+const lim=()=>T?.access==='old', chkOnly=()=>T?.access==='check', canChk=()=>T?.access==='all'||chkOnly();
+let shots={};   // screenshots already loaded, in memory only
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
 let V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
@@ -110,9 +115,10 @@ function login(){
 function home(){
  app.innerHTML=`${showNote()}<button class="main" id="b1">Fill new form<span>नया फॉर्म भरें</span></button>
  <button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>
+ ${canChk()?'<button class="main" id="b5">Check payments<span>भुगतान की जाँच करें</span></button>':''}
  <button class="main" id="b4">Old Google Form guests<span>पुराने गूगल फॉर्म के अतिथि</span></button>
  <button class="sec big" id="b3">My recent uploads</button>`;
- on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));
+ on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));on('b5',()=>go('chk'));
  if(age()>60000)refresh().catch(()=>{});
 }
 function cats(){show(()=>{const L=D.lists;
@@ -258,14 +264,91 @@ function old(){const k=V.form,at=V;let n=showNote(),wait=Date.now()-got>60000,o=
  paint();
  if(wait)refresh().catch(()=>{}).then(()=>{if(at!==V||!T)return;wait=false;const x=D.old.find(y=>y.key===k);if(!x){note='This guest is already on the new form.';return go('olds')}o=x;if(!app.querySelector('button#fb:disabled'))paint()});
 }
+// Payment checking: Yes = money seen in the bank. The WhatsApp message is ready as soon as a full payment is saved.
+const CHK={up:['Screenshot uploaded','स्क्रीनशॉट अपलोड हुआ'],not:['Screenshot not uploaded','स्क्रीनशॉट अपलोड नहीं हुआ'],done:['Already checked','जाँच हो चुकी']};
+function chk(){const n=showNote();show(()=>{const K=D.check;if(!K)return go('home');
+ app.innerHTML=`${n}<h2>Check payments</h2>${['up','not','done'].map(c=>{const l=K[c],no=l.filter(f=>f.no).length;return `<button class="${c==='done'?'sec big':'main'}" data-k="${c}">${CHK[c][0]}<span>${c==='done'?'':CHK[c][1]+' · '+(l.length-no)+' to check'+(no?`, ${no} ${c==='up'?'not found in bank':'marked not received'}`:'')}</span></button>`}).join('')}${chkOnly()?'':back()}`;
+ app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>go('chl',b.dataset.k));on('back',()=>go('home'))})}
+// Screenshots load one after another (three at a time) as they come into view.
+let picQ=[],picN=0;
+const picNext=()=>{while(picN<3&&picQ.length){const b=picQ.shift(),id=b.dataset.p;if(!b.isConnected||b.dataset.on)continue;b.dataset.on=1;picN++;
+ (shots[id]||=call('teamShot',id).then(r=>({pdf:/pdf/.test(r.type),url:URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))],{type:r.type}))})))
+ .then(s=>{if(s.pdf){b.textContent='PDF: tap to open';b.onclick=()=>open(s.url)}else{b.innerHTML='<img alt="Payment screenshot, tap to enlarge">';b.firstChild.src=s.url;b.onclick=()=>zoom(s.url)}})
+ .catch(()=>{delete shots[id];b.dataset.on='';b.textContent='Could not load. Tap to try again';b.onclick=()=>{b.textContent='Loading…';picQ.push(b);picNext()}}).finally(()=>{picN--;picNext()})}};
+const zoom=u=>{const d=document.createElement('dialog');d.innerHTML='<img alt="Payment screenshot"><button type="button">Close</button>';d.firstChild.src=u;d.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal()};
+function waSent(box,r){   // Send WhatsApp, then "did you send it?"
+ const paint=ask=>{box.innerHTML=!r.wa?'':ask?`<p><b>Did you send the message?</b></p><div class="wm"></div><button class="green big wy">Yes, sent</button><button class="sec big wn">No, not sent</button>`
+  :`<a class="go wa ${r.sent?'sec':''}" style="margin-top:12px" target="_blank" rel="noopener" href="https://wa.me/${esc(r.wa.p)}?text=${encodeURIComponent(r.wa.t)}">${r.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">${r.sent?'Sent '+esc(r.sent):(r.wa.k==='wa'?'The payment confirmation':'The message with the payment link')+' is ready. It goes from your own WhatsApp.'}</p>`;
+  const q=s=>box.querySelector(s);if(q('.wa'))q('.wa').onclick=()=>setTimeout(()=>paint(true),300);if(q('.wn'))q('.wn').onclick=()=>paint(false);
+  if(q('.wy'))q('.wy').onclick=async()=>{q('.wy').disabled=q('.wn').disabled=true;q('.wy').textContent='Saving…';try{r.sent=(await call('teamWaSent',r.id,r.wa.k)).sent;changed(d=>{const x=d.check?.done.find(y=>y.up===r.up);if(x)x.sent=r.sent;const w=d.lists.wa.find(y=>y.id===r.id&&y.k===r.wa.k);if(w)w.sent=r.sent});paint(false)}catch(e){paint(true);q('.wm').innerHTML=`<div class="note err" role="alert">${esc(e.message)}</div>`}}};
+ paint(false);
+}
+function undoBtn(box,r,then){
+ if(!r.undo)return;const b=document.createElement('button');b.className='sec big';b.textContent='Wrong? Take this answer back';box.append(b);
+ b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent=r.sent?'The guest was already messaged. Tap again to take it back':'Tap again to take it back';return}
+  b.disabled=true;b.textContent='Saving…';try{const z=await call('teamCheckUndo',r.up);changed(d=>{if(d.check)d.check.done=d.check.done.filter(x=>x.up!==r.up)});then(z.mailed?' The email has already gone, so please tell the guest.':'')}catch(e){b.outerHTML=`<div class="note err" role="alert">${esc(e.message)}</div>`}};
+}
+function chl(){
+ const c=V.cat,at=V;let touched=false;
+ const paint=again=>{
+  if(again&&touched)return;   // never redraw under someone who is typing or has saved a form here
+  const all=D.check?.[c];if(!all)return go('home');
+  const q0=again?$('q').value:'';
+  app.innerHTML=`<h2>${CHK[c][0]}</h2><p>${c==='done'?'WhatsApp messages are ready here. A wrong answer can be taken back until a room is allotted.':c==='up'?'Compare each screenshot with the bank account.':'Please look in the bank account, then choose for each guest.'}</p>
+  <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
+  on('back',()=>go('chk'));$('q').value=q0;
+  const list=[...all].sort((a,b)=>!!a.no-!!b.no),cards=list.map(f=>{const el=document.createElement('div');el.className='card';el.dataset.id=f.id;(c==='done'?doneCard:card)(el,f);return el});
+  cards.forEach(el=>$('li').append(el));
+  const none=document.createElement('div');none.className='note ok';none.textContent=all.length?'No form matches.':c==='done'?'Nothing checked on this page yet.':'Nothing is waiting here.';$('li').append(none);
+  const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');let n=0;
+   list.forEach((f,i)=>{const hit=!q||f.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&(f.id.slice(4).includes(d)||f.phone.includes(d)));cards[i].hidden=!hit;n+=hit});none.hidden=n>0};
+  $('q').oninput=find;find();
+  const see=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){see.unobserve(e.target);picQ.push(e.target);picNext()}}),{rootMargin:'300px'});
+  app.querySelectorAll('.pic').forEach(b=>see.observe(b));
+ };
+ const top=f=>`<h3>${esc(f.id)} · ${esc(f.name)}</h3><p style="margin:0"><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a></p>`;
+ const doneCard=(el,r)=>{el.innerHTML=`${top(r)}<p class="soft">${esc(r.text)}<br>${esc(r.who)}, ${esc(r.at)}</p><div class="wb"></div>`;waSent(el.querySelector('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(r)}<div class="note ok" role="status">Taken back. The form is in the list to check again.${m}</div>`})};
+ const card=(el,f)=>{
+  const bal=f.due-f.rec,k='k'+Math.random().toString(36).slice(2);
+  const why=f.via==='WhatsApp'?'Guest said they will send the screenshot on WhatsApp.':f.utr?'Guest gave only the UTR.':f.rec?'':'Nothing received from the guest yet.';
+  const utr=`<div class="row"><div style="flex:3"><label for="${k}u">UTR${c==='up'?'':' (if you have it)'}</label><input id="${k}u" class="u" autocomplete="off" value="${esc(f.utr)}"></div><div style="flex:2"><label for="${k}d">Date</label><input id="${k}d" class="d" type="date" value="${esc(f.date)}"></div></div>`;
+  const facts=`${top(f)}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}${f.twin?`<div class="note warn">Same UTR is also on ${esc(f.twin)}.</div>`:''}`;
+  el.innerHTML=(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+(c==='up'?`<form>
+  <label for="${k}a">Amount received (Rs)</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off" value="${esc(f.amount)}"><div class="am"></div>${utr}
+  <fieldset class="yn"><legend>Money seen in the bank? · बैंक में पैसा आ गया?</legend><label><input type="radio" name="${k}" value="yes">Yes · हाँ</label><label class="n"><input type="radio" name="${k}" value="no">No · नहीं</label></fieldset>`
+  :`<form><fieldset class="yn v"><legend>What do you see in the bank? · बैंक में क्या दिखा?</legend><label><input type="radio" name="${k}" value="full">${f.rec?'Full balance':'Full payment'} received (${rs(bal)}) · पूरा</label><label><input type="radio" name="${k}" value="part">Partial payment received · आंशिक</label><label class="n"><input type="radio" name="${k}" value="none">Payment not received · नहीं मिला</label></fieldset>
+  <div class="pa" hidden><label for="${k}a">How much was received? (Rs) · कितना मिला?</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off"><div class="am"></div></div><div class="ut" hidden>${utr}</div>`)+
+  `<p class="soft em"></p><div class="er"></div><button class="big sv">Save</button></form>`;
+  const q=s=>el.querySelector(s),er=(t,w)=>q('.er').innerHTML=t?`<div class="note ${w?'warn':'err'}" role="alert">${esc(t)}</div>`:'';
+  let sure=false;const num=()=>Number(q('.a').value.replace(/[^\d.]/g,'')),pick=()=>q('input[type=radio]:checked')?.value||'';
+  const hint=()=>{const n=num(),y=pick();q('.am').innerHTML=n&&n!==bal?`<p class="soft">${n<bal?`Remaining ${rs(bal-n)}: the guest gets a message with the payment link.`:`${rs(n-bal)} more than the balance.`}</p>`:'';
+   if(c==='not'){q('.pa').hidden=y!=='part';q('.ut').hidden=y!=='full'&&y!=='part'}
+   q('.em').textContent=!y||y==='no'?'':f.mail?'On save, the guest gets the email at once and the WhatsApp message is ready for you.':'This guest has no mail ID. The WhatsApp message is ready after saving.'};hint();
+  q('form').oninput=()=>{touched=true;sure=false;er('');q('.sv').textContent='Save';hint()};
+  q('form').onsubmit=async e=>{e.preventDefault();const y=pick(),n=num();
+   if(!y)return er('Please choose an answer.');if((y==='yes'||y==='part')&&!(n>0))return er('Please enter the amount received in the bank.');
+   if(y==='part'&&n>=bal)return er(`${rs(n)} is the full amount or more. Please choose Full payment.`);
+   touched=true;er('');const all=el.querySelectorAll('form input,form button');all.forEach(i=>i.disabled=true);q('.sv').textContent='Saving…';
+   let r;try{r=await call('teamCheckSave',{form:f.id,pay:f.pay,rec:f.rec,kind:y,amount:n,utr:q('.u').value.trim(),date:q('.d').value,sure})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
+   if(r.twin){all.forEach(i=>i.disabled=false);sure=true;q('.sv').textContent='Save anyway';return er(`The same UTR is already on ${r.twin}. It may be the same payment twice. Save only if you are sure.`,true)}
+   const money=y!=='no'&&y!=='none';
+   changed(d=>{const K=d.check;if(!K)return;K.done.forEach(x=>{if(x.id===r.id){x.undo=false;x.wa=null}});K.done.unshift(r);const i=K[c].findIndex(x=>x.id===f.id&&x.pay===f.pay);if(i>=0){if(money)K[c].splice(i,1);else K[c][i]={...K[c][i],no:r.no}}});
+   if(at!==V)return;
+   const t=y==='no'?'Saved: not found in bank. The form stays in this list and nothing goes to the guest.':y==='none'?`Saved: payment not received. ${rs(r.bal)} to pay.`:r.full?`Payment confirmed: ${rs(r.rec)}, fully paid.`:`${rs(r.amount)} received. Remaining ${rs(r.bal)}.`;
+   const m={sent:' Email sent.',none:' No mail ID, so please send the WhatsApp message.',later:' The email goes at 8 PM.',failed:' The email could not be sent, so please send the WhatsApp message.'}[r.mail]||'';
+   el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}${m}</div><div class="wb"></div>`;
+   waSent(q('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(f)}<div class="note ok" role="status">Taken back. Open the list again to check this form.${m}</div>`})};
+ };
+ show(paint);
+}
 function draw(){
- turn++;if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};
+ turn++;if(chkOnly()&&!V.scr.startsWith('ch'))V={scr:'chk',cat:'',form:''};if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};
  $('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
  on('out',()=>{signOut();go('home')});
- if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old})[V.scr]();
+ if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old,chk,chl})[V.scr]();
 }
 // Back from a form just filled for a guest: its message comes first.
-try{const d=sessionStorage.getItem('teamDone');sessionStorage.removeItem('teamDone');if(d&&T){V={scr:'one',cat:'wa',form:d};note=`Form ${d} is saved.`}}catch(e){}
+try{const d=sessionStorage.getItem('teamDone');sessionStorage.removeItem('teamDone');if(d&&T&&!chkOnly()){V={scr:'one',cat:'wa',form:d};note=`Form ${d} is saved.`}}catch(e){}
 draw();
 }
 </script>

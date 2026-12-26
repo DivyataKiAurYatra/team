@@ -35,6 +35,7 @@ button.big{width:100%;margin-top:12px}button.green{background:#2f7d4f}button:dis
 .row{display:flex;gap:8px}.row>input{flex:1}
 .note{padding:10px 12px;border-radius:8px;margin:10px 0}.ok{background:var(--okb);color:var(--ok)}.err{background:var(--badb);color:var(--bad)}.warn{background:var(--wb);color:var(--w)}
 .pill{display:inline-block;font-size:14px;padding:2px 9px;border-radius:10px;margin:4px 4px 0 0}
+.pill.adm{background:var(--brand);color:#fff}
 .item{display:block;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:400;margin-bottom:8px}
 .file{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0;font-size:15px}.file div{flex:1}
 .file button{min-height:44px;padding:6px 12px}
@@ -86,14 +87,19 @@ const lim=()=>T?.access==='old', chkOnly=()=>T?.access==='check', pair=()=>T?.ac
 let shots={};   // screenshots already loaded, in memory only
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
-let V={scr:'home',cat:'',form:''}, pend=null, note='', bad=false, turn=0;
+let V={scr:'home',cat:'',form:''}, pend={}, note='', bad=false, turn=0;
 const CATS={
  pay:{t:'Upload payment screenshot',h:'भुगतान स्क्रीनशॉट',why:f=>f.rec?`Balance ${rs(f.due-f.rec)} of ${rs(f.due)}`:`${rs(f.due)} · ${f.wa?'guest said they will send it on WhatsApp':'no screenshot yet'}`},
  id:{t:'Upload photo ID',h:'पहचान पत्र',why:f=>`${f.people.length} ${f.people.length>1?'people':'person'} · no ID yet`},
  mail:{t:'Add mail ID',h:'ईमेल',why:()=>'No mail ID yet'},
  wa:{t:'Send WhatsApp message',h:'व्हाट्सएप संदेश भेजें',why:f=>f.label+(f.sent?` · sent ${f.sent}`:' · not marked as sent here')}};
+// Everything still open for one guest (Jai, 26 Dec: whoever calls a guest should see all of it): [{c: section, t: text}]
+const LEFT={pay:'Payment screenshot',id:'Photo ID',mail:'Mail ID'};
+const openFor=id=>{const o=Object.keys(LEFT).filter(c=>D.lists[c].some(x=>x.id===id)).map(c=>({c,t:LEFT[c]})),m=D.lists.wa.find(x=>x.id===id);if(m&&!m.sent)o.push({c:'wa',t:m.label+' on WhatsApp'});return o};
+const pills=a=>a.map(x=>`<span class="pill warn">${esc(x.t)}</span>`).join('');
+const adm=f=>f.admin?' <span class="pill adm">Admin</span>':'';
 const on=(id,fn)=>{const e=$(id);if(e)e.onclick=fn};
-const go=(scr,cat='',form='')=>{if(pend)URL.revokeObjectURL(pend.url);V={scr,cat,form};pend=null;draw();scrollTo(0,0)};
+const go=(scr,cat='',form='')=>{Object.values(pend).forEach(p=>URL.revokeObjectURL(p.url));V={scr,cat,form};pend={};draw();scrollTo(0,0)};
 const back=(t='Back')=>`<button type="button" class="sec big" id="back">${t}</button>`;
 const showNote=()=>{const n=note,c=bad?'err':'ok';note='';bad=false;return n?`<div class="note ${c}" role="status">${esc(n)}</div>`:''};
 const err=(id,t)=>{const e=$(id);if(e)e.innerHTML=t?`<div class="note err" role="alert">${esc(t)}</div>`:''};
@@ -131,62 +137,77 @@ function list(){
  const paint=again=>{const all=D.lists[c],q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
   app.innerHTML=`${n}<h2>${CATS[c].t}</h2><p>${c==='wa'?`${all.length} ready. Each guest's message fits their form today.`:`${all.length} pending. Finished forms are not shown.`}</p>
   <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
+  const also=id=>{const o=openFor(id).filter(x=>x.c!==c);return o.length?`<br><span class="soft">Also pending:</span> ${pills(o)}`:''};
   const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');
    const hit=all.filter(f=>!q||f.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&(f.id.slice(4).includes(d)||f.phone.includes(d)))),top=hit.slice(0,50);
-   $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span></button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${c==='wa'?'No guest with a ready message.':all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
+   $('li').innerHTML=(top.map(f=>`<button class="item" data-f="${esc(f.id)}"><b>${esc(f.id)}</b> · ${esc(f.name)}${adm(f)}<br><span class="soft">${esc(f.phone)} · ${esc(CATS[c].why(f))}</span>${also(f.id)}</button>`).join('')||`<div class="note ${all.length?'warn':'ok'}">${c==='wa'?'No guest with a ready message.':all.length?'No pending form matches. It may already be complete.':'Nothing is pending here.'}</div>`)+(hit.length>50?`<p class="soft">Showing 50 of ${hit.length}. Search to find the others.</p>`:'');
    app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go('one',c,b.dataset.f))};
   $('q').value=q0;if(f0)$('q').focus();$('q').oninput=find;find();on('back',()=>go('cats'))};
  show(paint);
 }
-const saved=(f,t)=>{const c=V.cat;changed(d=>{d.lists[c]=d.lists[c].filter(x=>x.id!==f.id);if(c==='pay')d.lists.wa=d.lists.wa.filter(x=>x.id!==f.id||x.k!=='link')});note=t;go('list',c)};
 // The message stored in the sheet for this guest ("Send on WhatsApp"), sent from the member's own WhatsApp. If the lists are older than
 // a minute the button waits for the sheet, so that nobody is reminded who has just paid or was just messaged.
-function waBox(id){
+function waBox(id,then){
  const at=V;let wait=Date.now()-got>60000,st='',e='';
  const paint=()=>{const b=$('wb'),m=D.lists.wa.find(x=>x.id===id);if(!b)return;
   b.innerHTML=wait?'<div class="card"><button class="big" disabled style="margin:0">Checking the WhatsApp message…</button></div>'
   :!m?(V.cat==='wa'?'<div class="note ok">No message is waiting for this guest now.</div>':'')
   :`<div class="card"><h2>${esc(m.label)}</h2><span class="pill ${m.sent?'ok':'warn'}">${m.sent?'Sent '+esc(m.sent):'Not marked as sent here'}</span><a class="go ${m.sent?'sec':''}" style="margin-top:12px" id="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(m.p)}?text=${encodeURIComponent(m.t)}">${m.sent?'Send WhatsApp again':'Send WhatsApp'}</a><details><summary>Read the message</summary><p class="msg">${esc(m.t)}</p></details><p class="soft">Same message as in the Google Sheet. It goes from your own WhatsApp.</p>${waBtn(m.sent,st,e)}</div>`;
-  const live=()=>at===V&&T;if(m&&!wait)waTap(b,()=>m.sent,id,m.k,(s,x)=>{st=s;e=x;if(live())paint()})};
+  const live=()=>at===V&&T;if(m&&!wait)waTap(b,()=>m.sent,id,m.k,(s,x)=>{st=s;e=x;if(live()){paint();then()}})};
  paint();
- if(wait)refresh().catch(()=>{}).then(()=>{if(at===V&&T){wait=false;paint()}});
+ if(wait)refresh().catch(()=>{}).then(()=>{if(at===V&&T){wait=false;paint();then()}});
+ return paint;
 }
+// One guest: the opened section first, then everything else that is pending. Each part is saved by itself, and what is typed in the others stays.
 function one(){
  if(!D)return show(()=>one());
- const c=V.cat,f=D.lists[c].find(x=>x.id===V.form);if(!f){if(c==='wa')note=`There is no ready WhatsApp message for ${V.form} now.`;return go('list',c)}
- const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a>${c==='wa'?'':`<br><span class="soft">${esc(CATS[c].why(f))}</span>`}</p></div>`;
- if(c==='wa')app.innerHTML=`${showNote()}${head}<div id="wb"></div>${back('Back to list')}`;
- else if(c==='mail'){
-  app.innerHTML=head+`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
+ const c=V.cat,id=V.form,at=V,of=k=>D.lists[k].find(x=>x.id===id),f=of(c)||Object.keys(CATS).map(of).find(Boolean);
+ if(!f){if(c==='wa')note=`There is no ready WhatsApp message for ${id} now.`;return go('list',c)}
+ const order=[c,...Object.keys(CATS).filter(k=>k!==c)];
+ app.innerHTML=`${showNote()}<div class="card" id="hd"></div>${order.map(k=>`<div id="${k==='wa'?'wb':'s_'+k}"></div>`).join('')}${back('Back to list')}`;
+ on('back',()=>go('list',c));
+ const head=()=>{const o=openFor(id);$('hd').innerHTML=`<h2>${esc(id)} · ${esc(f.name)}${adm(f)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a></p>${o.length?`<span class="soft">Pending:</span> ${pills(o)}`:'<span class="pill ok">Nothing is pending</span>'}${f.admin==='ask'?'<div class="note warn" style="margin:12px 0 0">This guest is an admin. Please do not ask for money until it is decided in Check payments if they will pay.</div>':''}`};
+ const wa=waBox(id,()=>head());head();
+ const saved=(k,t,b=false)=>{
+  changed(d=>{d.lists[k]=d.lists[k].filter(x=>x.id!==id);if(k==='pay')d.lists.wa=d.lists.wa.filter(x=>x.id!==id||x.k!=='link')});
+  if(at!==V||!T)return;
+  if(!openFor(id).length){note=t;bad=b;return go('list',c)}
+  if(pend[k])URL.revokeObjectURL(pend[k].url);delete pend[k];
+  $('s_'+k).innerHTML=`<div class="note ${b?'err':'ok'}" role="status">${esc(t)}</div>`;head();wa();$('s_'+k).scrollIntoView({block:'center'})};
+ const SAY={pay:'The amount and UTR are read from the screenshot.',id:'One ID per booking is enough.'};
+ const file=k=>{const g=of(k),box=$('s_'+k);if(!g)return;
+  const paint=()=>{const p=pend[k];
+   box.innerHTML=`<div class="card"><h2>${CATS[k].t}</h2><p class="soft">${esc(CATS[k].why(g))}</p><div class="mm"></div>${p?
+   (p.img?`<img src="${p.url}" alt="Chosen file">`:`<p><b>${esc(p.name)}</b></p>`)+
+   (k==='id'?`<label for="pp">Whose ID is this?</label><select id="pp">${g.people.length>1?'<option value="">Choose…</option>':''}${g.people.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}${x.age?', '+esc(x.age):''}</option>`).join('')}</select>`:'')+
+   `<div class="note warn">This will be saved as <b>${k==='id'?'photo ID':'payment screenshot'}</b> of <b>${esc(id)}, ${esc(f.name)}</b>. Is it right?</div><button type="button" class="green big save" style="margin-top:0">Yes, save</button><button type="button" class="sec big choose">Choose another photo</button>`
+   :`<p>${SAY[k]}</p><button type="button" class="big choose">${k==='id'?'Choose the ID photo':'Choose the screenshot'} from WhatsApp</button>`}
+   <input type="file" class="pick" accept="image/*,application/pdf" hidden></div>`;
+   const q=s=>box.querySelector(s),er=t=>{q('.mm').innerHTML=t?`<div class="note err" role="alert">${esc(t)}</div>`:''},pick=q('.pick');
+   q('.choose').onclick=()=>{pick.value='';pick.click()};
+   pick.onchange=async e=>{const x=e.target.files[0];if(!x)return;
+    try{const n=await prepare(x,k);if(at!==V)return URL.revokeObjectURL(n.url);if(pend[k])URL.revokeObjectURL(pend[k].url);pend[k]=n;paint();q('.save').scrollIntoView({block:'center'})}catch(y){er(y.message)}};
+   if(p)q('.save').onclick=async()=>{const who=k==='id'?$('pp').value:'';if(k==='id'&&!who)return er('Please choose whose ID this is.');
+    const done=busy(q('.save'),'Saving…');
+    try{if(k==='id'){await call('teamId',id,who,p.file,p.thumb);done();saved(k,`Photo ID saved for ${id}.`)}
+     else{const r=await call('teamPay',id,p.file);done();saved(k,`Payment screenshot saved for ${id}. The payment will now be checked in the bank.`);
+      // The amount and UTR are read afterwards, so nobody waits; if this call is lost, the evening run reads them.
+      call('teamPayRead',id,r.url).then(x=>{if(!x.twin||!T)return;$('flash').innerHTML=`<div class="note warn" role="alert">${esc(id)}, ${esc(f.name)}: the same UTR is already on ${esc(x.twin)}. Please check that this was the right screenshot. If not, remove it in My recent uploads.<button class="sec big" id="fok">OK</button></div>`;on('fok',()=>{$('flash').innerHTML=''})}).catch(()=>{});}}
+    catch(x){done();er(x.message)}}};
+  paint()};
+ file('pay');file('id');
+ const g=of('mail');if(!g)return;
+ $('s_mail').innerHTML=`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
   <label for="em2">Type it once more</label><input id="em2" type="email" autocomplete="off">
-  <p class="soft">After saving, the guest gets one email: ${esc(f.mail)}. Later emails go to them as usual.</p><div id="mm"></div>
-  <button class="green big" id="ms">Save mail ID</button><button type="button" class="sec big" id="no">Guest has no mail ID</button></form><div id="wb"></div>`+back('Back to list');
-  $('mf').onsubmit=async e=>{e.preventDefault();const a=$('em').value.trim().toLowerCase();
-   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))return err('mm','Please check the mail ID.');
-   if(a!==$('em2').value.trim().toLowerCase())return err('mm','The two mail IDs are not the same.');
-   const done=busy($('ms'),'Saving…');
-   try{const r=await call('teamMail',f.id,a,false);if(r.failed)bad=true;saved(f,r.failed?`Mail ID saved for ${f.id}, but the email could not be sent. Please tell Jai.`:`Mail ID saved for ${f.id}. The guest was emailed ${r.sent}.`)}catch(x){done();err('mm',x.message)}};
-  on('no',async()=>{const b=$('no');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: guest has no mail ID';return}
-   const done=busy(b,'Saving…');try{await call('teamMail',f.id,'',true);saved(f,`${f.id} is marked as no mail ID. This guest gets WhatsApp messages only.`)}catch(x){done();err('mm',x.message)}});
- }else{
-  app.innerHTML=head+`<div class="card"><h2>${CATS[c].t}</h2><div id="mm"></div>${pend?
-   (pend.img?`<img src="${pend.url}" alt="Chosen file">`:`<p><b>${esc(pend.name)}</b></p>`)+
-   (c==='id'?`<label for="pp">Whose ID is this?</label><select id="pp">${f.people.length>1?'<option value="">Choose…</option>':''}${f.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.age?', '+esc(p.age):''}</option>`).join('')}</select>`:'')+
-   `<div class="note warn">This will be saved to <b>${esc(f.id)}, ${esc(f.name)}</b>. Is it the right guest?</div><button class="green big" id="save" style="margin-top:0">Yes, save</button><button class="sec big" id="cancel">Choose another photo</button>`
-   :`<p>${c==='id'?'One ID per booking is enough.':'The amount and UTR are read from the screenshot.'}</p><button class="big" id="choose">Choose the photo from WhatsApp</button>`}
-   <input type="file" id="pick" accept="image/*,application/pdf" hidden></div>${pend?'':'<div id="wb"></div>'}`+back('Back to list');
-  const open=()=>{$('pick').value='';$('pick').click()};on('choose',open);on('cancel',open);
-  $('pick').onchange=async e=>{const x=e.target.files[0];if(!x)return;const at=V;
-   try{const p=await prepare(x,c);if(at!==V)return;if(pend)URL.revokeObjectURL(pend.url);pend=p;draw();$('save').scrollIntoView({block:'center'})}catch(y){err('mm',y.message)}};
-  on('save',async()=>{const who=c==='id'?$('pp').value:'';if(c==='id'&&!who)return err('mm','Please choose whose ID this is.');
-   const done=busy($('save'),'Saving…');
-   try{if(c==='id'){await call('teamId',f.id,who,pend.file,pend.thumb);saved(f,`Photo ID saved for ${f.id}.`)}
-    else{const r=await call('teamPay',f.id,pend.file);saved(f,`Payment screenshot saved for ${f.id}. The payment will now be checked in the bank.`);
-     // The amount and UTR are read afterwards, so nobody waits; if this call is lost, the evening run reads them.
-     call('teamPayRead',f.id,r.url).then(x=>{if(!x.twin||!T)return;$('flash').innerHTML=`<div class="note warn" role="alert">${esc(f.id)}, ${esc(f.name)}: the same UTR is already on ${esc(x.twin)}. Please check that this was the right screenshot. If not, remove it in My recent uploads.<button class="sec big" id="fok">OK</button></div>`;on('fok',()=>{$('flash').innerHTML=''})}).catch(()=>{});}}
-   catch(x){done();err('mm',x.message)}});
- }
- on('back',()=>go('list',c));if($('wb'))waBox(f.id);
+  <p class="soft">After saving, the guest gets one email: ${esc(g.mail)}. Later emails go to them as usual.</p><div id="mm"></div>
+  <button class="green big" id="ms">Save mail ID</button><button type="button" class="sec big" id="no">Guest has no mail ID</button></form>`;
+ $('mf').onsubmit=async e=>{e.preventDefault();const a=$('em').value.trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))return err('mm','Please check the mail ID.');
+  if(a!==$('em2').value.trim().toLowerCase())return err('mm','The two mail IDs are not the same.');
+  const done=busy($('ms'),'Saving…');
+  try{const r=await call('teamMail',id,a,false);done();saved('mail',r.failed?`Mail ID saved for ${id}, but the email could not be sent. Please tell Jai.`:`Mail ID saved for ${id}. The guest was emailed ${r.sent}.`,!!r.failed)}catch(x){done();err('mm',x.message)}};
+ on('no',async()=>{const b=$('no');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: guest has no mail ID';return}
+  const done=busy(b,'Saving…');try{await call('teamMail',id,'',true);done();saved('mail',`${id} is marked as no mail ID. This guest gets WhatsApp messages only.`)}catch(x){done();err('mm',x.message)}});
 }
 const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('This file could not be read. Please try another.'));r.readAsDataURL(blob)});
 async function prepare(x,c){

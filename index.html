@@ -62,7 +62,7 @@ const API='https://script.google.com/macros/s/AKfycbySzB0b8Q5dp2IllSGpFJ1j4fBbq6
 const $=i=>document.getElementById(i), app=$('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
-const READS=['teamShot','teamLogin','teamLists','teamMine','teamPhone','teamAll'];
+const READS=['teamShot','teamLogin','teamLists','teamMine','teamPhone','teamAll','teamAdmin'];
 async function call(fn,...args){
  const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:fn==='teamWaSent',body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
@@ -76,14 +76,16 @@ async function call(fn,...args){
 }
 let T=null;                 // {token, exp, name, title}: this phone stays signed in for 12 hours
 try{T=JSON.parse(localStorage.getItem('teamT')||'null');if(!(T?.exp>Date.now()))T=null}catch(e){}
-const signOut=()=>{shots={};T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest');sessionStorage.removeItem('teamDone')}catch(e){}};
+const signOut=()=>{shots={};T=null;D=null;dAt=0;ver++;$('flash').innerHTML='';try{localStorage.removeItem('teamT');sessionStorage.removeItem('teamGuest');sessionStorage.removeItem('teamAdmin');sessionStorage.removeItem('teamDone')}catch(e){}};
 // All lists come in one call and stay in this page's memory only (never stored on the phone), so screens open at once.
 // Every save is still checked against the sheet by the script. ver changes with every save: an answer from before it is dropped.
 let D=null, dAt=0, got=0, ver=0, run=null;   // dAt: when the lists were loaded (0 = load again), got: last answer from the sheet
-const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim();T.access=r.access;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if((lim()&&!was&&!V.scr.startsWith('old'))||(was&&!lim())||(chkOnly()&&!V.scr.startsWith('ch')))draw();return}}}finally{run=null}})());
+const refresh=()=>run||(run=(async()=>{const t=T?.token;try{for(;;){const v=ver,r=await call('teamAll');if(T?.token!==t)return;if(v===ver){const was=lim(),adm0=T.adm;T.access=r.access;T.adm=r.adm;try{localStorage.setItem('teamT',JSON.stringify(T))}catch(e){}r.old.sort((a,b)=>!!a.sent-!!b.sent);r.lists.wa.sort((a,b)=>!!a.sent-!!b.sent);D=r;dAt=got=Date.now();if((lim()&&!was&&!V.scr.startsWith('old'))||(was&&!lim())||(chkOnly()&&!V.scr.startsWith('ch')&&!inAdm())||(!T.adm!==!adm0&&['home','olds','chk','adm'].includes(V.scr)))draw();return}}}finally{run=null}})());
 const age=()=>Date.now()-dAt;
 // Access to the old Google Form guests only: that list is the first screen, nothing else is shown (the script refuses the rest too).
 const lim=()=>T?.access==='old', chkOnly=()=>T?.access==='check', pair=()=>T?.access==='oldnew', canChk=()=>T?.access==='all'||chkOnly();
+// Admin Form (Jai, 26 Dec): a right of its own. The room rates come from the script only for these logins; they are not in this page.
+const inAdm=()=>V.scr==='adm'&&T?.adm, admBtn=()=>T?.adm?'<button class="main" id="b6">Admin Form<span>एडमिन फॉर्म</span></button>':'';
 let shots={};   // screenshots already loaded, in memory only
 // After a save: the change shows at once, and the next screen asks the sheet again.
 const changed=fn=>{ver++;dAt=0;if(D)fn(D)};
@@ -125,8 +127,9 @@ function home(){
  ${pair()?'':'<button class="main" id="b2">Update existing form<span>पुराना फॉर्म अपडेट करें</span></button>'}
  ${canChk()?'<button class="main" id="b5">Check payments<span>भुगतान की जाँच करें</span></button>':''}
  <button class="main" id="b4">Old Google Form guests<span>पुराने गूगल फॉर्म के अतिथि</span></button>
+ ${admBtn()}
  ${pair()?'':'<button class="sec big" id="b3">My recent uploads</button>'}`;
- on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));on('b5',()=>go('chk'));
+ on('b1',()=>go('new'));on('b2',()=>go('cats'));on('b3',()=>go('mine'));on('b4',()=>go('olds'));on('b5',()=>go('chk'));on('b6',()=>go('adm'));
  if(age()>60000)refresh().catch(()=>{});
 }
 function cats(){show(()=>{const L=D.lists;
@@ -251,12 +254,32 @@ function newForm(){
   try{sessionStorage.setItem('teamGuest',JSON.stringify({contactName:n,phone:p}))}catch(x){}
   location.href='../register/?team=1'};
 }
+// Admin Form: number and name first, so that an older form of the same admin can be closed when the new one is saved.
+function admForm(){
+ app.innerHTML=`<form class="card" id="aw"><h2>Admin Form</h2><p>Filled by: <b>${esc(T.name)}</b></p>
+ <label for="gp">Admin's own WhatsApp number (not yours)</label><input id="gp" type="tel" inputmode="numeric" autocomplete="off" placeholder="10 digits"><label for="gn">Admin's name</label><input id="gn" autocomplete="off">
+ <label for="go">Old Form No, if it was filled with another number (optional)</label><input id="go" autocomplete="off" placeholder="KDY-0000"><div id="ol"></div>
+ <div id="nx"></div><button class="big" id="nb">Continue</button><p class="soft">Only for admins. The rooms and rates in this form are not shown to guests.</p></form>${back()}`;
+ on('back',()=>go('home'));const at=V;let seen='',forms=[];
+ const num=()=>$('gp').value.replace(/\D/g,'').replace(/^(91|0)(?=\d{10}$)/,''),key=()=>num()+'|'+$('go').value.trim();
+ $('gp').oninput=$('go').oninput=()=>{seen='';forms=[];$('ol').innerHTML='';err('nx','');$('nb').textContent='Continue'};
+ $('aw').onsubmit=async e=>{e.preventDefault();err('nx','');const n=$('gn').value.trim(),p=num(),o=$('go').value.trim();
+  if(p.length!==10)return err('nx','WhatsApp number must be 10 digits.');if(!n)return err('nx',"Please enter the admin's name.");
+  if(seen!==key()){const done=busy($('nb'),'Checking…');let r;try{r=await call('teamAdmin',{phone:p,id:o})}catch(x){done();if(at===V&&T)err('nx',x.message);return}
+   if(at!==V||!T)return;done();
+   if(o&&!r.forms.some(f=>f.id===o.toUpperCase()||+f.id.slice(4)===+o.replace(/^kdy-?/i,'')))return err('nx',`Form ${o} was not found.`);
+   seen=key();forms=r.forms;
+   if(forms.length||r.own){$('ol').innerHTML=(r.own?'<div class="note err" role="alert">This is your own number.</div>':'')+(forms.length?`<div class="note warn" role="status"><b>This admin already has ${forms.length>1?'these forms':'a form'}.</b> A ticked form is closed when the new one is saved: it is not counted and gets no room. It stays in the sheet, and its payment moves to the new form.${forms.map(f=>`<label style="display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600"><input type="checkbox" value="${esc(f.id)}" style="width:22px;height:22px;flex:none"${f.why?' disabled':' checked'}><span>Close ${esc(f.id)}, ${esc(f.name)}<br><span class="soft">${esc(f.why||[f.stay,f.pay].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>`:'');$('nb').textContent='Continue to the form';return $('ol').scrollIntoView({block:'center'})}}
+  const cl=[...$('ol').querySelectorAll('input:checked')].map(x=>x.value);
+  try{sessionStorage.setItem('teamAdmin',JSON.stringify({contactName:n,phone:p,close:cl,moved:forms.some(f=>f.pay&&cl.includes(f.id))}))}catch(x){}
+  location.href='../register/?team=1&admin=1'};
+}
 // Guests of the old Google Form who are not on the new form yet.
 let asked='';
 function olds(){const n=showNote();show(again=>{const O=D.old,q0=again?$('q').value:'',f0=again&&document.activeElement===$('q');
  const left=O.filter(o=>!o.sent).length;
  app.innerHTML=`${n}<h2>Old Google Form guests</h2><p>${O.length} not on the new form yet, ${left} still to be messaged.</p>
- <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${lim()?'':back()}`;
+ <label for="q">Search by name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${lim()?admBtn():back()}`;on('b6',()=>go('adm'));
  const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/\s/g,''),hit=O.filter(o=>!q||o.name.toLowerCase().includes(q)||(/^\d+$/.test(d)&&o.phone.includes(d)));
   $('li').innerHTML=hit.map(o=>`<button class="item" data-o="${esc(o.key)}"><b>${esc(o.name)}</b><br><span class="soft">${esc(o.phone||'no mobile number')} · ${esc(o.city)}</span><br><span class="pill ${o.sent?'ok':'warn'}">${o.sent?'Messaged '+esc(o.sent):'Not messaged yet'}</span></button>`).join('')||`<div class="note ${O.length?'warn':'ok'}">${O.length?'No guest matches. They may already be on the new form.':D.oldError?esc(D.oldError):'All old guests are on the new form.'}</div>`;
   app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{asked='';go('old','',b.dataset.o)})};
@@ -288,7 +311,7 @@ function old(){const k=V.form,at=V;let n=showNote(),wait=Date.now()-got>60000,o=
 // Payment checking: Yes = money seen in the bank. The WhatsApp message is ready as soon as a full payment is saved.
 const CHK={up:['Screenshot uploaded','स्क्रीनशॉट अपलोड हुआ'],not:['Screenshot not uploaded','स्क्रीनशॉट अपलोड नहीं हुआ'],done:['Already checked','जाँच हो चुकी']};
 function chk(){const n=showNote();show(()=>{const K=D.check;if(!K)return go('home');
- app.innerHTML=`${n}<h2>Check payments</h2>${['up','not','done'].map(c=>{const l=K[c],no=l.filter(f=>f.no).length,tw=l.filter(f=>f.twins?.length).length;return `<button class="${c==='done'?'sec big':'main'}" data-k="${c}">${CHK[c][0]}<span>${c==='done'?'':CHK[c][1]+' · '+(l.length-no)+' to check'+(no?`, ${no} ${c==='up'?'not found in bank':'marked not received'}`:'')}${tw?`<br>⚠ ${tw} with a repeated screenshot or UTR`:''}</span></button>`}).join('')}${chkOnly()?'':back()}`;
+ app.innerHTML=`${n}<h2>Check payments</h2>${['up','not','done'].map(c=>{const l=K[c],no=l.filter(f=>f.no).length,tw=l.filter(f=>f.twins?.length).length;return `<button class="${c==='done'?'sec big':'main'}" data-k="${c}">${CHK[c][0]}<span>${c==='done'?'':CHK[c][1]+' · '+(l.length-no)+' to check'+(no?`, ${no} ${c==='up'?'not found in bank':'marked not received'}`:'')}${tw?`<br>⚠ ${tw} with a repeated screenshot or UTR`:''}</span></button>`}).join('')}${chkOnly()?admBtn():back()}`;on('b6',()=>go('adm'));
  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>go('chl',b.dataset.k));on('back',()=>go('home'))})}
 // Screenshots load one after another (three at a time) as they come into view.
 let picQ=[],picN=0;
@@ -400,19 +423,19 @@ function chl(){
  show(paint);
 }
 // Top bar (Jai, 25 Dec): Back and Home stay in view on every screen, however long the list is. Back does the same as the button at the end of the page.
-const UP={cats:'home',list:'cats',one:'list',mine:'home',new:'home',olds:'home',old:'olds',chk:'home',chl:'chk'};
+const UP={adm:'home',cats:'home',list:'cats',one:'list',mine:'home',new:'home',olds:'home',old:'olds',chk:'home',chl:'chk'};
 function bar(){
  const s=V.scr,own=(lim()&&s==='olds')||(chkOnly()&&s==='chk');   // the first screen of a limited login has nothing above it
  $('bar').hidden=!T||!UP[s]||own;$('thome').hidden=UP[s]==='home'||lim()||chkOnly();
- $('tname').textContent={cats:'Update existing form',mine:'My recent uploads',new:'Fill new form',olds:'Old Google Form guests',old:'Old Google Form guest',chk:'Check payments',chl:CHK[V.cat]?.[0],list:CATS[V.cat]?.t,one:V.form}[s]||'';
+ $('tname').textContent={adm:'Admin Form',cats:'Update existing form',mine:'My recent uploads',new:'Fill new form',olds:'Old Google Form guests',old:'Old Google Form guest',chk:'Check payments',chl:CHK[V.cat]?.[0],list:CATS[V.cat]?.t,one:V.form}[s]||'';
 }
 const top_=f=>()=>{if(!app.querySelector('#back:disabled'))f()};   // not while something is being saved
 $('tback').onclick=top_(()=>go(UP[V.scr],V.scr==='one'?V.cat:''));$('thome').onclick=top_(()=>go('home'));
 function draw(){
- turn++;if(chkOnly()&&!V.scr.startsWith('ch'))V={scr:'chk',cat:'',form:''};if(lim()&&!V.scr.startsWith('old'))V={scr:'olds',cat:'',form:''};if(pair()&&!['home','new','olds','old'].includes(V.scr))V={scr:'home',cat:'',form:''};
+ turn++;if(V.scr==='adm'&&!T?.adm)V={scr:'home',cat:'',form:''};if(chkOnly()&&!V.scr.startsWith('ch')&&!inAdm())V={scr:'chk',cat:'',form:''};if(lim()&&!V.scr.startsWith('old')&&!inAdm())V={scr:'olds',cat:'',form:''};if(pair()&&!['home','new','olds','old','adm'].includes(V.scr))V={scr:'home',cat:'',form:''};
  bar();$('who').innerHTML=T?`Signed in: <b>${esc(T.name)}</b> <button id="out">Sign out</button>`:'Divyata ki Aur Yatra';
  on('out',()=>{signOut();go('home')});
- if(!T)login();else ({home,cats,list,one,mine:recent,new:newForm,olds,old,chk,chl})[V.scr]();
+ if(!T)login();else ({home,adm:admForm,cats,list,one,mine:recent,new:newForm,olds,old,chk,chl})[V.scr]();
 }
 // Back from a form just filled for a guest: its message comes first.
 try{const d=sessionStorage.getItem('teamDone');sessionStorage.removeItem('teamDone');if(d&&T&&!chkOnly()){V={scr:'one',cat:'wa',form:d};note=`Form ${d} is saved.`}}catch(e){}

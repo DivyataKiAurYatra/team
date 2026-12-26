@@ -63,7 +63,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const rs=n=>'Rs '+Number(n).toLocaleString('en-IN');
 const READS=['teamShot','teamLogin','teamLists','teamMine','teamPhone','teamAll'];
 async function call(fn,...args){
- const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
+ const send=()=>fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:fn==='teamWaSent',body:JSON.stringify({app:'team',fn,args:fn==='teamLogin'?args:[T?.token,...args]})}).then(r=>r.json());
  let j;
  try{j=await send().catch(e=>{if(!READS.includes(fn))throw e;return new Promise(r=>setTimeout(r,900)).then(send)})}
  catch(e){throw new Error(READS.includes(fn)||fn==='teamWaSent'?'No internet connection. Please try again.':/^teamCheck/.test(fn)?'The connection was lost. Please reload the page and see if this form is still in the list.':'The connection was lost. Please check "My recent uploads" before trying again.')}
@@ -142,21 +142,19 @@ const saved=(f,t)=>{const c=V.cat;changed(d=>{d.lists[c]=d.lists[c].filter(x=>x.
 // The message stored in the sheet for this guest ("Send on WhatsApp"), sent from the member's own WhatsApp. If the lists are older than
 // a minute the button waits for the sheet, so that nobody is reminded who has just paid or was just messaged.
 function waBox(id){
- const at=V;let wait=Date.now()-got>60000,ask=false,e='';
+ const at=V;let wait=Date.now()-got>60000,st='',e='';
  const paint=()=>{const b=$('wb'),m=D.lists.wa.find(x=>x.id===id);if(!b)return;
   b.innerHTML=wait?'<div class="card"><button class="big" disabled style="margin:0">Checking the WhatsApp message…</button></div>'
   :!m?(V.cat==='wa'?'<div class="note ok">No message is waiting for this guest now.</div>':'')
-  :ask?`<div class="card"><h2>Did you send the message?</h2><p>Tap Yes only after you pressed send in WhatsApp.</p><div id="wm"></div><button class="green big" id="wy">Yes, sent</button><button type="button" class="sec big" id="wn">No, not sent</button></div>`
-  :`<div class="card"><h2>${esc(m.label)}</h2><span class="pill ${m.sent?'ok':'warn'}">${m.sent?'Sent '+esc(m.sent):'Not marked as sent here'}</span><a class="go ${m.sent?'sec':''}" style="margin-top:12px" id="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(m.p)}?text=${encodeURIComponent(m.t)}">${m.sent?'Send WhatsApp again':'Send WhatsApp'}</a><details><summary>Read the message</summary><p class="msg">${esc(m.t)}</p></details><p class="soft">Same message as in the Google Sheet. It goes from your own WhatsApp.</p></div>`;
-  on('wa',()=>setTimeout(()=>{if(at===V){ask=true;paint()}},300));on('wn',()=>{ask=false;paint()});
-  on('wy',async()=>{const done=busy($('wy'),'Saving…');try{const r=await call('teamWaSent',id,m.k);changed(d=>{const x=d.lists.wa.find(y=>y.id===id);if(x&&x.k===m.k)x.sent=r.sent});done();if(at===V&&T){ask=false;paint()}}catch(x){done();err('wm',x.message)}})};
+  :`<div class="card"><h2>${esc(m.label)}</h2><span class="pill ${m.sent?'ok':'warn'}">${m.sent?'Sent '+esc(m.sent):'Not marked as sent here'}</span><a class="go ${m.sent?'sec':''}" style="margin-top:12px" id="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(m.p)}?text=${encodeURIComponent(m.t)}">${m.sent?'Send WhatsApp again':'Send WhatsApp'}</a><details><summary>Read the message</summary><p class="msg">${esc(m.t)}</p></details><p class="soft">Same message as in the Google Sheet. It goes from your own WhatsApp.</p>${waBtn(m.sent,st,e)}</div>`;
+  const live=()=>at===V&&T;if(m&&!wait)waTap(b,()=>m.sent,id,m.k,(s,x)=>{st=s;e=x;if(live())paint()})};
  paint();
  if(wait)refresh().catch(()=>{}).then(()=>{if(at===V&&T){wait=false;paint()}});
 }
 function one(){
  if(!D)return show(()=>one());
  const c=V.cat,f=D.lists[c].find(x=>x.id===V.form);if(!f){if(c==='wa')note=`There is no ready WhatsApp message for ${V.form} now.`;return go('list',c)}
- const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a><br><span class="soft">${esc(CATS[c].why(f))}</span></p></div>`;
+ const head=`<div class="card"><h2>${esc(f.id)} · ${esc(f.name)}</h2><p><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a>${c==='wa'?'':`<br><span class="soft">${esc(CATS[c].why(f))}</span>`}</p></div>`;
  if(c==='wa')app.innerHTML=`${showNote()}${head}<div id="wb"></div>${back('Back to list')}`;
  else if(c==='mail'){
   app.innerHTML=head+`<form class="card" id="mf"><h2>${CATS.mail.t}</h2><label for="em">Guest's mail ID</label><input id="em" type="email" autocomplete="off">
@@ -278,12 +276,20 @@ const picNext=()=>{while(picN<3&&picQ.length){const b=picQ.shift(),id=b.dataset.
  .then(s=>{if(s.pdf){b.textContent='PDF: tap to open';b.onclick=()=>open(s.url)}else{b.innerHTML='<img alt="Payment screenshot, tap to enlarge">';b.firstChild.src=s.url;b.onclick=()=>zoom(s.url)}})
  .catch(()=>{delete shots[id];b.dataset.on='';b.textContent='Could not load. Tap to try again';b.onclick=()=>{b.textContent='Loading…';picQ.push(b);picNext()}}).finally(()=>{picN--;picNext()})}};
 const zoom=u=>{const d=document.createElement('dialog');d.innerHTML='<img alt="Payment screenshot"><button type="button">Close</button>';d.firstChild.src=u;d.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal()};
-function waSent(box,r){   // Send WhatsApp, then "did you send it?"
- const paint=ask=>{box.innerHTML=!r.wa?'':ask?`<p><b>Did you send the message?</b></p><div class="wm"></div><button class="green big wy">Yes, sent</button><button class="sec big wn">No, not sent</button>`
-  :`<a class="go wa ${r.sent?'sec':''}" style="margin-top:12px" target="_blank" rel="noopener" href="https://wa.me/${esc(r.wa.p)}?text=${encodeURIComponent(r.wa.t)}">${r.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">${r.sent?'Sent '+esc(r.sent):(r.wa.k==='wa'?'The payment confirmation':'The message with the payment link')+' is ready. It goes from your own WhatsApp.'}</p>`;
-  const q=s=>box.querySelector(s);if(q('.wa'))q('.wa').onclick=()=>setTimeout(()=>paint(true),300);if(q('.wn'))q('.wn').onclick=()=>paint(false);
-  if(q('.wy'))q('.wy').onclick=async()=>{q('.wy').disabled=q('.wn').disabled=true;q('.wy').textContent='Saving…';try{r.sent=(await call('teamWaSent',r.id,r.wa.k)).sent;changed(d=>{const x=d.check?.done.find(y=>y.up===r.up);if(x)x.sent=r.sent;const w=d.lists.wa.find(y=>y.id===r.id&&y.k===r.wa.k);if(w)w.sent=r.sent});paint(false)}catch(e){paint(true);q('.wm').innerHTML=`<div class="note err" role="alert">${esc(e.message)}</div>`}}};
- paint(false);
+// Send WhatsApp: the tap itself is recorded, for both lists (Jai, 26 Dec: a message sent from Check payments was not marked when "Yes, sent" was not tapped).
+const waBtn=(sent,st,e)=>st?'<p class="soft" role="status">Saving…</p>':`${e?`<div class="note err" role="alert">${esc(e)} Please tap the button below.</div>`:''}<button type="button" class="sec big wx">${sent?'Not sent? Remove the mark':'Already sent? Mark as sent'}</button>`;
+async function waMark(id,k,not,show){
+ try{const r=await call('teamWaSent',id,k,not);changed(d=>{const w=d.lists.wa.find(y=>y.id===id&&y.k===k);if(w)w.sent=r.sent;d.check?.done.forEach(y=>{if(y.id===id&&y.wa?.k===k)y.sent=r.sent})});show('','',r.sent)}
+ catch(x){show('',not?x.message:'Not marked as sent: '+x.message)}
+}
+function waTap(box,sent,id,k,show){
+ const a=box.querySelector('.wa,#wa'),b=box.querySelector('.wx'),go=(not,ms)=>{waMark(id,k,not,(...z)=>{clearTimeout(t);show(...z)});const t=setTimeout(()=>show('save',''),ms)};
+ if(a)a.onclick=()=>go(false,300);if(b)b.onclick=()=>go(!!sent(),0);   // 300 ms: the link must open first
+}
+function waSent(box,r){
+ const paint=(st='',e='',s=r.sent)=>{r.sent=s;box.innerHTML=!r.wa?'':`<a class="go wa ${r.sent?'sec':''}" style="margin-top:12px" target="_blank" rel="noopener" href="https://wa.me/${esc(r.wa.p)}?text=${encodeURIComponent(r.wa.t)}">${r.sent?'Send WhatsApp again':'Send WhatsApp'}</a><p class="soft">${r.sent?'Sent '+esc(r.sent):(r.wa.k==='wa'?'The payment confirmation':'The message with the payment link')+' is ready. It goes from your own WhatsApp.'}</p>${waBtn(r.sent,st,e)}`;
+  if(r.wa)waTap(box,()=>r.sent,r.id,r.wa.k,paint)};
+ paint();
 }
 function undoBtn(box,r,then){
  if(!r.undo)return;const b=document.createElement('button');b.className='sec big';b.textContent='Wrong? Take this answer back';box.append(b);

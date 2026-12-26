@@ -308,15 +308,21 @@ function chl(){
   const see=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){see.unobserve(e.target);picQ.push(e.target);picNext()}}),{rootMargin:'300px'});
   app.querySelectorAll('.pic').forEach(b=>see.observe(b));
  };
- const top=f=>`<h3>${esc(f.id)} · ${esc(f.name)}</h3><p style="margin:0"><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a></p>`;
- const doneCard=(el,r)=>{el.innerHTML=`${top(r)}<p class="soft">${esc(r.text)}<br>${esc(r.who)}, ${esc(r.at)}</p><div class="wb"></div>`;waSent(el.querySelector('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(r)}<div class="note ok" role="status">Taken back. The form is in the list to check again.${m}</div>`})};
+ const top=f=>`<h3>${esc(f.id)} · ${esc(f.name)}</h3><p style="margin:0"><a href="tel:+91${esc(f.phone)}">${esc(f.phone)}</a></p>${f.filled?`<p class="soft" style="margin:2px 0">Form filled: ${esc(f.filled)}</p>`:''}`;
+ const day=s=>new Date(s+'T12:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+ const paid=p=>p?`<p style="margin:6px 0">${p.on?`Paid on <b>${day(p.on)}</b><br>`:''}<span class="soft" style="overflow-wrap:anywhere">UTR ${esc(p.utr||'-')} · Transaction ${esc(p.txn||'-')}</span></p>${p.shot?'':'<span class="pill warn">Screenshot pending</span>'}`:'';
+ const doneCard=(el,r)=>{el.innerHTML=`${top(r)}${paid(r.paid)}<p class="soft">${esc(r.text)}<br>${esc(r.who)}, ${esc(r.at)}</p><div class="wb"></div>`;waSent(el.querySelector('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(r)}<div class="note ok" role="status">Taken back. The form is in the list to check again.${m}</div>`})};
  const card=(el,f)=>{
   const bal=f.due-f.rec,k='k'+Math.random().toString(36).slice(2);
   const why=f.via==='WhatsApp'?'Guest said they will send the screenshot on WhatsApp.':f.utr?'Guest gave a UTR, but no screenshot.':f.rec?'':'Nothing received from the guest yet.';
   const utr=`<label for="${k}u">UTR number · UTR नंबर</label><input id="${k}u" class="u" autocomplete="off" autocapitalize="characters" maxlength="30" aria-describedby="${k}h">
-  <label for="${k}t">Transaction number · ट्रांज़ैक्शन नंबर</label><input id="${k}t" class="t" autocomplete="off" autocapitalize="characters" maxlength="40" aria-describedby="${k}h"><p class="soft" id="${k}h">Please type both from the bank. Both are needed.${f.utr?' The UTR is compared with the one we have for this form.':' We have no UTR for this form to compare with, so please check carefully.'}</p>
-  <label for="${k}d">Payment date</label><input id="${k}d" class="d" type="date" value="${esc(f.date)}">`;
-  const facts=`${top(f)}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}`;
+  <label for="${k}t">Transaction number · ट्रांज़ैक्शन नंबर</label><input id="${k}t" class="t" autocomplete="off" autocapitalize="characters" maxlength="40" aria-describedby="${k}h"><p class="soft" id="${k}h">Please type both from the bank. Both are needed, and the payment date too.${f.utr?' The UTR is compared with the one we have for this form.':' We have no UTR for this form to compare with, so please check carefully.'}</p>
+  <label for="${k}d">Payment date · भुगतान की तारीख</label><input id="${k}d" class="d" type="date" value="${esc(f.date)}">`;
+  const src={screenshot:'read from the screenshot',guest:'typed by the guest',UTR:'from the UTR number, please check'}[f.dateFrom];
+  const on=f.date?`<p>Paid on <b>${day(f.date)}</b> <span class="soft">(${src})</span></p>${f.dateOther?`<div class="note warn">The UTR number points to ${day(f.dateOther)}. Please check the date in the bank.</div>`:''}`:c==='up'||f.utr?'<p>Payment date <b>not known</b> <span class="soft">Please see it in the bank.</span></p>':'';
+  const no=f.utr?`<p>UTR <b style="overflow-wrap:anywhere">${esc(f.utr)}</b></p>`:c==='up'?'<p>UTR <b>not found</b> <span class="soft">Please see it in the screenshot.</span></p>':'';
+  const sp=c==='up'?'':`<span class="pill warn">${f.got?'Screenshot came on WhatsApp, not added here yet':'Screenshot pending'+(f.rec?' for the balance':'')}</span>`;
+  const facts=`${top(f)}${sp}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${no}${on}${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}`;
   const rep=(f.twins||[]).map(t=>`<div class="note err" role="note"><b>⚠ Already used: same ${esc(t.what)} is ${t.id===f.id?'on another payment of this form':'on '+esc(t.id)}</b><br>${t.ok?'That payment is already confirmed.':'That payment is also not checked yet.'}</div>`).join('');
   el.innerHTML=rep+(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+(c==='up'?`<form>
   <label for="${k}a">Amount received (Rs)</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off" value="${esc(f.amount)}"><div class="am"></div>
@@ -336,6 +342,7 @@ function chl(){
    const pays=y!=='no'&&y!=='none',ut=q('.u').value.replace(/[^A-Za-z0-9]/g,''),tx=q('.t').value.trim();
    if(pays){if(ut.length<12){er(ut?'The UTR number is too short: 12 digits for UPI. Please check it.':'Please type the UTR number from the bank.');return q('.u').focus()}
     if(tx.length<4){er('Please type the transaction number from the bank.');return q('.t').focus()}
+    if(!q('.d').value){er('Please enter the payment date.');return q('.d').focus()}
     const pic=(f.twins||[]).find(t=>t.what==='screenshot');
     if(pic&&!surePic){surePic=true;q('.sv').textContent='Save anyway';return er(`The same screenshot is also on ${pic.id===f.id?'another payment of this form':pic.id}. Save only if you are sure that this is a separate payment.`,true)}}
    touched=true;er('');const all=el.querySelectorAll('form input,form button');all.forEach(i=>i.disabled=true);q('.sv').textContent='Saving…';
@@ -352,7 +359,7 @@ function chl(){
    if(mail)mail.then(k=>{r.mail=k;const e=q('.ms');if(e)e.textContent=mt[k]||'';if(k==='sent')r.text+=' · email sent'});
    if(at!==V)return;
    const t=y==='no'?'Saved: not found in bank. The form stays in this list and nothing goes to the guest.':y==='none'?`Saved: payment not received. ${rs(r.bal)} to pay.`:r.full?`Payment confirmed: ${rs(r.rec)}, fully paid.`:`${rs(r.amount)} received. Remaining ${rs(r.bal)}.`;
-   el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}<span class="ms">${mt[r.mail]||''}</span></div><div class="wb"></div>`;
+   el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}<span class="ms">${mt[r.mail]||''}</span></div>${paid(r.paid)}<div class="wb"></div>`;
    waSent(q('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(f)}<div class="note ok" role="status">Taken back. Open the list again to check this form.${m}</div>`})};
  };
  show(paint);

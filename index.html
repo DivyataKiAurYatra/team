@@ -305,7 +305,7 @@ function chl(){
   app.innerHTML=`<h2>${CHK[c][0]}</h2><p>${c==='done'?'WhatsApp messages are ready here. A wrong answer can be taken back until a room is allotted.':c==='up'?'Compare each screenshot with the bank account.':'Please look in the bank account, then choose for each guest.'}</p>
   <label for="q">Search by form number, name or mobile</label><input id="q" type="search" autocomplete="off"><div id="li" style="margin-top:12px"></div>${back()}`;
   on('back',()=>go('chk'));$('q').value=q0;
-  const list=[...all].sort((a,b)=>!!a.no-!!b.no),cards=list.map(f=>{const el=document.createElement('div');el.className='card';el.dataset.id=f.id;(c==='done'?doneCard:card)(el,f);return el});
+  const list=[...all].sort((a,b)=>!!(a.no||a.adminLater)-!!(b.no||b.adminLater)),cards=list.map(f=>{const el=document.createElement('div');el.className='card';el.dataset.id=f.id;(c==='done'?doneCard:card)(el,f);return el});
   cards.forEach(el=>$('li').append(el));
   const none=document.createElement('div');none.className='note ok';none.textContent=all.length?'No form matches.':c==='done'?'Nothing checked on this page yet.':'Nothing is waiting here.';$('li').append(none);
   const find=()=>{const q=$('q').value.trim().toLowerCase(),d=q.replace(/^kdy-?/,'').replace(/\s/g,'');let n=0;
@@ -330,41 +330,49 @@ function chl(){
   const sp=c==='up'?'':`<span class="pill warn">${f.got?'Screenshot came on WhatsApp, not added here yet':'Screenshot pending'+(f.rec?' for the balance':'')}</span>`;
   const facts=`${top(f)}${sp}<p>${f.rec?`Balance <b>${rs(bal)}</b> of ${rs(f.due)}`:`To pay <b>${rs(f.due)}</b>`}</p>${no}${on}${c==='up'?(f.read?`<p class="soft">${esc(f.read)}</p>`:'<p class="soft">Screenshot not read yet, please type the details.</p>'):why?`<p class="soft">${why}</p>`:''}${f.no?`<div class="note err">${c==='up'?'Not found in bank':'Marked not received'}: ${esc(f.no)}</div>`:''}`;
   const rep=(f.twins||[]).map(t=>`<div class="note err" role="note"><b>⚠ Already used: same ${esc(t.what)} is ${t.id===f.id?'on another payment of this form':'on '+esc(t.id)}</b><br>${t.ok?'That payment is already confirmed.':'That payment is also not checked yet.'}</div>`).join('');
-  el.innerHTML=rep+(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+(c==='up'?`<form>
+  const adm=`${f.adminLater?'<span class="pill warn">Admin · payment not decided yet</span>':''}<label class="ad" style="display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600"><input type="checkbox" class="ia" style="width:22px;height:22px;flex:none"${f.admin?' checked':''}>This person is admin · एडमिन</label>${f.rec?'':`<fieldset class="yn v aw" hidden><legend>Will they pay? · क्या ये भुगतान करेंगे?</legend><label><input type="radio" name="${k}w" value="pay"${f.adminPays?' checked':''}>Yes, they will pay · हाँ</label><label><input type="radio" name="${k}w" value="free">No payment · नहीं</label><label><input type="radio" name="${k}w" value="later"${f.adminLater?' checked':''}>Not decided yet · अभी तय नहीं</label></fieldset>`}<div class="mny">`;
+  el.innerHTML=rep+(c==='up'?`<div class="pay"><button type="button" class="pic" data-p="${esc(f.pay)}">Loading…</button><div>${facts}</div></div>`:facts)+`<form>${adm}`+(c==='up'?`
   <label for="${k}a">Amount received (Rs)</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off" value="${esc(f.amount)}"><div class="am"></div>
   <fieldset class="yn"><legend>Money seen in the bank? · बैंक में पैसा आ गया?</legend><label><input type="radio" name="${k}" value="yes">Yes · हाँ</label><label class="n"><input type="radio" name="${k}" value="no">No · नहीं</label></fieldset><div class="ut" hidden>${utr}</div>`
-  :`<form><fieldset class="yn v"><legend>What do you see in the bank? · बैंक में क्या दिखा?</legend><label><input type="radio" name="${k}" value="full">${f.rec?'Full balance':'Full payment'} received (${rs(bal)}) · पूरा</label><label><input type="radio" name="${k}" value="part">Partial payment received · आंशिक</label><label class="n"><input type="radio" name="${k}" value="none">Payment not received · नहीं मिला</label></fieldset>
+  :`<fieldset class="yn v"><legend>What do you see in the bank? · बैंक में क्या दिखा?</legend><label><input type="radio" name="${k}" value="full">${f.rec?'Full balance':'Full payment'} received (${rs(bal)}) · पूरा</label><label><input type="radio" name="${k}" value="part">Partial payment received · आंशिक</label><label class="n"><input type="radio" name="${k}" value="none">Payment not received · नहीं मिला</label></fieldset>
   <div class="pa" hidden><label for="${k}a">How much was received? (Rs) · कितना मिला?</label><input id="${k}a" class="a" inputmode="numeric" autocomplete="off"><div class="am"></div></div><div class="ut" hidden>${utr}</div>`)+
-  `<p class="soft em"></p><div class="er"></div><button class="big sv">Save</button></form>`;
+  `</div><p class="soft em"></p><div class="er"></div><button class="big sv">Save</button></form>`;
   const q=s=>el.querySelector(s),er=(t,w)=>q('.er').innerHTML=t?`<div class="note ${w?'warn':'err'}" role="alert">${esc(t)}</div>`:'';
-  let sure=false,sureUtr=false,surePic=false,uSeen='';const num=()=>Number(q('.a').value.replace(/[^\d.]/g,'')),pick=()=>q('input[type=radio]:checked')?.value||'';
-  const hint=()=>{const n=num(),y=pick();q('.am').innerHTML=n&&n!==bal?`<p class="soft">${n<bal?`Remaining ${rs(bal-n)}: the guest gets a message with the payment link.`:`${rs(n-bal)} more than the balance.`}</p>`:'';
+  let sure=false,sureUtr=false,surePic=false,uSeen='';const num=()=>Number(q('.a').value.replace(/[^\d.]/g,'')),pick=()=>q(`input[name="${k}"]:checked`)?.value||'';
+  const ia=()=>q('.ia').checked,wp=()=>f.rec?'pay':q(`input[name="${k}w"]:checked`)?.value||'';
+  const hint=()=>{const n=num(),y=pick(),fr=ia()&&wp()==='free';if(q('.aw'))q('.aw').hidden=!ia();q('.mny').hidden=ia()&&wp()!=='pay';q('.am').innerHTML=n&&n!==bal?`<p class="soft">${n<bal?`Remaining ${rs(bal-n)}: the guest gets a message with the payment link.`:`${rs(n-bal)} more than the balance.`}</p>`:'';
    if(c==='not')q('.pa').hidden=y!=='part';q('.ut').hidden=!y||y==='no'||y==='none';
-   q('.em').textContent=!y||y==='no'?'':f.mail?'On save, the guest gets the email at once and the WhatsApp message is ready for you.':'This guest has no mail ID. The WhatsApp message is ready after saving.'};hint();
+   q('.em').textContent=ia()&&wp()==='later'?'No payment message and no room until this is decided. The form stays in this list.':fr?`On save, no payment is asked, no payment message goes, and an admin room is given at once.${c==='up'?' There is a payment screenshot on this form: please choose No only if this money is not for the stay.':''}`:ia()&&!wp()?'':!y||y==='no'?'':f.mail?'On save, the guest gets the email at once and the WhatsApp message is ready for you.':'This guest has no mail ID. The WhatsApp message is ready after saving.'};hint();
   q('form').oninput=()=>{touched=true;sure=sureUtr=surePic=false;er('');q('.sv').textContent='Save';hint()};
-  q('form').onsubmit=async e=>{e.preventDefault();const y=pick(),n=num();
+  q('form').onsubmit=async e=>{e.preventDefault();if(ia()&&!wp())return er('Please choose if this admin will pay.');
+   const la=ia()?wp()==='later':f.admin&&!f.rec&&!pick();
+   if(la){const all=el.querySelectorAll('form input,form button'),ad=ia();touched=true;er('');all.forEach(i=>i.disabled=true);q('.sv').textContent='Saving…';
+    try{await call('teamCheckSave',{form:f.id,kind:'later',admin:ad})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
+    const nf={admin:ad,adminLater:ad,adminPays:false};changed(d=>{for(const l of ['up','not'])if(d.check)d.check[l]=d.check[l].map(x=>x.id===f.id?{...x,...nf}:x)});if(at!==V)return;
+    card(el,{...f,...nf});q('.er').innerHTML=`<div class="note ok" role="status">${ad?'Saved: admin, payment not decided yet.':'Saved: not an admin. Please choose the payment answer.'}</div>`;const pc=q('.pic');if(pc){picQ.push(pc);picNext()}return}
+   const fr=ia()&&wp()==='free',y=fr?'free':pick(),n=num();
    if(!y)return er('Please choose an answer.');if((y==='yes'||y==='part')&&!(n>0))return er('Please enter the amount received in the bank.');
    if(y==='part'&&n>=bal)return er(`${rs(n)} is the full amount or more. Please choose Full payment.`);
-   const pays=y!=='no'&&y!=='none',ut=q('.u').value.replace(/[^A-Za-z0-9]/g,''),tx=q('.t').value.trim();
+   const pays=y!=='no'&&y!=='none'&&!fr,ut=q('.u').value.replace(/[^A-Za-z0-9]/g,''),tx=q('.t').value.trim();
    if(pays){if(ut.length<12){er(ut?'The UTR number is too short: 12 digits for UPI. Please check it.':'Please type the UTR number from the bank.');return q('.u').focus()}
     if(tx.length<4){er('Please type the transaction number from the bank.');return q('.t').focus()}
     if(!q('.d').value){er('Please enter the payment date.');return q('.d').focus()}
     const pic=(f.twins||[]).find(t=>t.what==='screenshot');
     if(pic&&!surePic){surePic=true;q('.sv').textContent='Save anyway';return er(`The same screenshot is also on ${pic.id===f.id?'another payment of this form':pic.id}. Save only if you are sure that this is a separate payment.`,true)}}
    touched=true;er('');const all=el.querySelectorAll('form input,form button');all.forEach(i=>i.disabled=true);q('.sv').textContent='Saving…';
-   let r;try{r=await call('teamCheckSave',{form:f.id,pay:f.pay,rec:f.rec,kind:y,amount:n,utr:pays?ut:'',txn:pays?tx:'',date:q('.d').value,sure,sureUtr})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
+   let r;try{r=await call('teamCheckSave',{form:f.id,pay:f.pay,rec:f.rec,kind:y,amount:n,utr:pays?ut:'',txn:pays?tx:'',date:q('.d').value,sure,sureUtr,admin:ia()})}catch(x){all.forEach(i=>i.disabled=false);q('.sv').textContent='Save';return er(x.message)}
    if(r.differs){all.forEach(i=>i.disabled=false);const again=uSeen===ut;uSeen=ut;q('.sv').textContent='Save';
     if(!again){er('This UTR number does not match the one we have for this form. Please check the UTR number once again. · कृपया UTR नंबर एक बार फिर जाँचें।');return q('.u').select()}
     sureUtr=true;q('.sv').textContent='Save anyway';return er('The UTR number still does not match. Save only if this is exactly the number in the bank. The difference will be noted in the sheet.',true)}
    if(r.twin){all.forEach(i=>i.disabled=false);sure=true;q('.sv').textContent='Save anyway';return er(`The same ${r.what} is already on ${r.twin===f.id?'another payment of this form':r.twin}${r.ok?', and that payment is confirmed':''}. It may be the same payment twice. Save only if you are sure.`,true)}
    const money=y!=='no'&&y!=='none';
-   changed(d=>{const K=d.check;if(!K)return;K.done.forEach(x=>{if(x.id===r.id){x.undo=false;x.wa=null}});K.done.unshift(r);const i=K[c].findIndex(x=>x.id===f.id&&x.pay===f.pay);if(i>=0){if(money)K[c].splice(i,1);else K[c][i]={...K[c][i],no:r.no}}});
+   changed(d=>{const K=d.check;if(!K)return;K.done.forEach(x=>{if(x.id===r.id){x.undo=false;x.wa=null}});K.done.unshift(r);if(fr)K[c]=K[c].filter(x=>x.id!==f.id);const i=K[c].findIndex(x=>x.id===f.id&&x.pay===f.pay);if(i>=0){if(money)K[c].splice(i,1);else K[c][i]={...K[c][i],no:r.no,admin:ia(),adminPays:ia(),adminLater:false}}});
    const mt={due:' Sending the email…',sent:' Email sent.',none:' No mail ID, so please send the WhatsApp message.',later:' The email could not go now, it goes at 8 PM.'};
    // The email goes in a second call, so that the WhatsApp message is ready first. If this call is lost, the 8 PM run sends it.
    const mail=r.mail==='due'?call('teamCheckMail',r.up).then(x=>x.mail,()=>'later'):null;
    if(mail)mail.then(k=>{r.mail=k;const e=q('.ms');if(e)e.textContent=mt[k]||'';if(k==='sent')r.text+=' · email sent'});
    if(at!==V)return;
-   const t=y==='no'?'Saved: not found in bank. The form stays in this list and nothing goes to the guest.':y==='none'?`Saved: payment not received. ${rs(r.bal)} to pay.`:r.full?`Payment confirmed: ${rs(r.rec)}, fully paid.`:`${rs(r.amount)} received. Remaining ${rs(r.bal)}.`;
+   const t=fr?(r.room?`Admin, no payment. Room ${r.room} is given.`:'Admin, no payment. No admin room is free that fits, so please ask Jai.'):y==='no'?'Saved: not found in bank. The form stays in this list and nothing goes to the guest.':y==='none'?`Saved: payment not received. ${rs(r.bal)} to pay.`:r.full?`Payment confirmed: ${rs(r.rec)}, fully paid.`:`${rs(r.amount)} received. Remaining ${rs(r.bal)}.`;
    el.innerHTML=`${top(f)}<div class="note ${money?'ok':'warn'}" role="status">${t}<span class="ms">${mt[r.mail]||''}</span></div>${paid(r.paid)}<div class="wb"></div>`;
    waSent(q('.wb'),r);undoBtn(el,r,m=>{el.innerHTML=`${top(f)}<div class="note ok" role="status">Taken back. Open the list again to check this form.${m}</div>`})};
  };
